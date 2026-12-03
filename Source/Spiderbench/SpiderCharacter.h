@@ -141,6 +141,10 @@ private:
 	float MxSwingPh = 0.f;
 	float MxGroundT = 0.f;
 	FName MxFlip = NAME_None, MxLastFlip = NAME_None;   // release flip playing / the last one (never twice in a row)       // time since he last stood on the ground       // smoothed swing phase that scrubs the swing cycle
+	int32 MxLadder = 0;      // this swing's pose ladder: 0 two-handed, 1 one-handed spin on the web hand, 2 the kick
+	bool MxKickRight = true;
+	bool MxLeap = false;     // this air time began with a point / anchor launch (the leap pose on the rise)
+	bool MxFlail = false;    // this air time began with a release and no trick (arms flail for a moment)
 	int32 MxTier = 0;   // ground loco: 0 idle, 1 walk, 2 jog, 3 sprint (hysteresis + minimum hold)
 	FName MxLandClip = NAME_None, MxSwingEntry = NAME_None;
 	bool bAutoZipOnly = false;

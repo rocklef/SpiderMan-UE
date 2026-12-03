@@ -699,7 +699,17 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 		Up = (Up * 0.85f + FVector::UpVector * 0.15f).GetSafeNormal();
 		FVector Fwd = V.GetSafeNormal();
 		if (FMath::Abs(Fwd | Up) > 0.95f) Fwd = S.Dir;
-		if ((bPureMixamo || bTraversal) && S.Phase < 0.f) Up = (Up + Fwd * 0.45f * -S.Phase).GetSafeNormal();   // dive into the arc
+		if (bTraversal)
+		{   // the traversal ladder poses already lean the body along the arc (feet trailing at the back, up in front): tilting
+			// the mesh toward the anchor as well leaned him twice. Keep the root upright facing the travel and only the
+			// rope's sideways lean (the original's CalculateSwingSideAngle)
+			FVector D = V.GetSafeNormal2D();
+			if (D.IsNearlyZero()) D = S.Dir.GetSafeNormal2D();
+			Up = (Up - D * (Up | D)).GetSafeNormal();
+			if (Up.Z < 0.4f) Up = FVector::UpVector;
+			Fwd = D;
+		}
+		else if (bPureMixamo && S.Phase < 0.f) Up = (Up + Fwd * 0.45f * -S.Phase).GetSafeNormal();   // dive into the arc
 		Target = FRotationMatrix::MakeFromZX(Up, Fwd).ToQuat();
 		SetActorRotation(FRotator(0.f, V.Size2D() > 50.f ? V.Rotation().Yaw : S.Dir.Rotation().Yaw, 0.f));
 		BankTarget = Bank * 26.f + FMath::Clamp(YawRate * 0.12f, -20.f, 20.f);
@@ -712,7 +722,18 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 		const FVector N = W.Normal;
 		LastWallN = N;
 		FVector Head = V - N * (V | N);
-		if (W.bAuto && bTraversal)
+		if (bTraversal)
+		{   // the traversal wall clips (run, crawl, crawl idle) are authored on the floor: lay him on the facade, body up = the
+			// wall normal, facing the way he moves along it (kept while he holds still: no standing up off the wall), soles
+			// on the wall. The original project rotated the whole character onto the wall the same way.
+			if (!bWasOnWall) WrHead = FVector::UpVector;
+			if (Head.Size() > 30.f) WrHead = WrHead + (Head.GetSafeNormal() - WrHead) * (1.f - FMath::Exp(-8.f * DeltaTime));
+			WrHead = (WrHead - N * (WrHead | N)).GetSafeNormal();
+			if (WrHead.IsNearlyZero()) WrHead = FVector::UpVector;
+			Target = FRotationMatrix::MakeFromZX(N, WrHead).ToQuat();
+			WallRunTarget = 1.f;
+		}
+		else if (W.bAuto && bTraversal)
 		{   // the PS5 wall run: upright, facing along the wall; the WallRun_Left / _Right clip carries the lean onto it
 			// the traversal project's wall-run clips are authored with the capsule facing the wall: the clip turns the body
 			// and the body leans out 40 deg (head away from the wall, feet planted on it), like the PS5 wall run
@@ -747,7 +768,9 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 		if (V.Size2D() > 200.f) H = V.GetSafeNormal2D();
 		if (!H.IsNearlyZero())
 		{
-			const float P = Z.Phase == ESpiderZipPhase::Flight && !Z.bWallZip ? FMath::RadiansToDegrees(Z.Pitch) * 0.45f : 0.f;
+			float P = Z.Phase == ESpiderZipPhase::Flight && !Z.bWallZip ? FMath::RadiansToDegrees(Z.Pitch) * 0.45f : 0.f;
+			if (bTraversal) P = CurrentClip == FName(TEXT("tr:Zip_To/ZipPull")) ? 0.f
+				: FMath::RadiansToDegrees(FMath::Atan2(V.Z, FMath::Max(V.Size2D(), 1.f)));
 			Target = FRotator(P, H.Rotation().Yaw, 0.f).Quaternion();
 		}
 		BankTarget = 0.f;
@@ -758,7 +781,7 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(V.Z, FMath::Max(V.Size2D(), 1.f)));
 		float P = Pitch < 0.f ? Pitch * 0.6f : Pitch * 0.2f;
 		if (ReleaseTrick != NAME_None) P *= 0.25f;
-		if (bTraversal) P = MxFlip.IsNone() ? Pitch * 0.4f : 0.f;   // partly toward the flight; flips carry their own rotation
+		if (bTraversal) P = MxFlip.IsNone() && CurrentClip != FName(TEXT("tr:AirTime/StraightDive")) ? Pitch * 0.4f : 0.f;   // partly toward the flight; flips and the head-first dive carry their own
 		if (bPureMixamo)
 		{
 			if (CurrentClip == FName("mxFlipFront") || CurrentClip == FName("mxCorkscrew")) P = 0.f;
@@ -780,7 +803,7 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 		const float A = StyleSide * 2.f * PI * U * U * U * (U * (U * 6.f - 15.f) + 10.f);
 		Final = Final * FQuat(FVector::UpVector, A);
 	}
-	else if (Style == ESwingStyle::Superman && !bPureMixamo)
+	else if (Style == ESwingStyle::Superman && !bPureMixamo && !bTraversal)
 	{   // laid out along the travel at speed, feet streaming behind
 		const float K = StyleW * FMath::Clamp((V.Size() / M - 12.f) / 12.f, 0.f, 1.f);
 		if (K > 1e-3f) Final = Final * FRotator(-43.f * K, 0.f, 0.f).Quaternion();
@@ -1346,9 +1369,16 @@ void ASpiderCharacter::UpdateMixamoAnimation(float DeltaTime)
 
 void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 {
-	// the traversal project's clips on its own model, one per state: swing = its pose ladder blended by where he is on the
-	// arc (the poses carry the body's tilt), entry transitions per hand, release apex twists / flips, apex and skydive poses
-	// in the air, zip start, land-in-perch, the floor crawl on walls (the body is laid on the facade), run / jog / idle
+	// the traversal project's own clips on its own model (measured: Tools notes in Docs/SPIDERMAN_CHARACTER_AUDIT.md)
+	//   swing  one of three pose ladders per swing (two-handed, one-handed on the web hand, the kick), scrubbed by where he
+	//          is on the arc; the entry grab per hand
+	//   air    release tricks (apex twist, crazy flip, backflip), a flail after a plain release, the launch leap, then poses
+	//          picked by vertical speed and height: rising, apex, falling, reaching for the ground, skydive, head-first
+	//          dive, the falling loop
+	//   zip    the pull, the flat superman flight, the catch reach, land in perch
+	//   walls  body laid on the facade (UpdateBody): run straight up / down, run along leaning toward wall-up, the crawl
+	//          and its idle, the jump off
+	//   ground idle / jog / run, landings, a roll when he lands running fast
 	USpiderMovementComponent* SM = GetSpiderMovement();
 	USpiderAnimInstance* SAI = Cast<USpiderAnimInstance>(GetMesh()->GetAnimInstance());
 	if (!AutoClip.IsNone() && Clip(AutoClip)) { PlayClip(AutoClip, true, 1.f, 0.1f); return; }
@@ -1362,40 +1392,83 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 	{
 		const FSpiderSwing& S = SM->GetSwing();
 		const FName Entry = S.bRightHand ? T(TEXT("WebSwinging/Transition/ToSwing/RightHand_Transition")) : T(TEXT("WebSwinging/Transition/ToSwing/LeftHand_Transition"));
+		if (MxSwingT <= 0.f)
+		{   // this swing's style: 40 % two-handed, 40 % one-handed on the web hand, 20 % the kick (never three alike in a row)
+			static int32 Same = 0;
+			const float R = FMath::FRand();
+			const int32 Pick = R < 0.4f ? 0 : R < 0.8f ? 1 : 2;
+			Same = Pick == MxLadder ? Same + 1 : 0;
+			MxLadder = Same >= 2 ? (Pick + 1) % 3 : Pick;
+			if (Same >= 2) Same = 0;
+			MxKickRight = FMath::RandBool();
+		}
 		MxSwingPh = MxSwingT <= 0.f ? S.Phase : FMath::FInterpTo(MxSwingPh, S.Phase, DeltaTime, 8.f);
 		MxSwingT += DeltaTime;
-		MxAirT = 0.f; MxJumped = false; MxMinVz = 0.f; MxFlip = NAME_None;
+		MxAirT = 0.f; MxJumped = false; MxMinVz = 0.f; MxFlip = NAME_None; MxLeap = MxFlail = false;
 		if (MxSwingT < Len(Entry) * 0.9f) { PlayClip(Entry, false, 1.f, 0.1f); return; }
-		static const TCHAR* Ladder[] = { TEXT("2_2"), TEXT("3_2"), TEXT("4_2"), TEXT("5_2"), TEXT("6_2"), TEXT("7_2") };
-		const float X = FMath::Clamp(MxSwingPh * 0.5f + 0.5f, 0.f, 1.f) * 5.f;
-		const int32 I = FMath::Min(FMath::FloorToInt(X), 4);
-		const FName A = T(*FString::Printf(TEXT("WebSwinging/Swings/Straight/%s"), Ladder[I]));
-		const FName B = T(*FString::Printf(TEXT("WebSwinging/Swings/Straight/%s"), Ladder[I + 1]));
-		PlayClip(A, true, 0.f, 0.15f);
-		if (SAI && Clip(B)) { FSpiderAnimExtra E; E.Seq = Clip(B); E.Weight = X - I; E.FixedTime = 0.f; SAI->SetExtras({ E }); }
+		// each ladder runs from the back of the arc (feet trailing) to the front (feet up ahead); measured from the poses
+		TArray<FName> Ladder;
+		if (MxLadder == 1)
+		{
+			const TCHAR* Hd = S.bRightHand ? TEXT("Right") : TEXT("Left");
+			const TCHAR* Sx = S.bRightHand ? TEXT("R") : TEXT("L");
+			for (int32 k = 1; k <= 7; ++k) Ladder.Add(T(*FString::Printf(TEXT("WebSwinging/Swings/%sHandSpin/3_%d_%s"), Hd, k, Sx)));
+		}
+		else if (MxLadder == 2)
+		{   // the kick covers the back half and the bottom; the two-handed poses finish the rise
+			const TCHAR* Ft = MxKickRight ? TEXT("RightFoot") : TEXT("LeftFoot");
+			const TCHAR* Sx = MxKickRight ? TEXT("R") : TEXT("L");
+			for (const TCHAR* K : { TEXT("3_2"), TEXT("4_3"), TEXT("5_2") }) Ladder.Add(T(*FString::Printf(TEXT("WebSwinging/Swings/%s/%s_%s"), Ft, K, Sx)));
+			Ladder.Add(T(TEXT("WebSwinging/Swings/Straight/6_2"))); Ladder.Add(T(TEXT("WebSwinging/Swings/Straight/7_2")));
+		}
+		Ladder.RemoveAll([this](const FName& N) { return Clip(N) == nullptr; });
+		if (Ladder.Num() < 2)
+		{
+			Ladder.Reset();
+			for (const TCHAR* K : { TEXT("2_2"), TEXT("3_2"), TEXT("4_2"), TEXT("5_2"), TEXT("6_2"), TEXT("7_2") })
+				Ladder.Add(T(*FString::Printf(TEXT("WebSwinging/Swings/Straight/%s"), K)));
+		}
+		const float X = FMath::Clamp(MxSwingPh * 0.5f + 0.5f, 0.f, 1.f) * (Ladder.Num() - 1);
+		const int32 I = FMath::Min(FMath::FloorToInt(X), Ladder.Num() - 2);
+		PlayClip(Ladder[I], true, 0.f, 0.15f);
+		if (SAI && Clip(Ladder[I + 1])) { FSpiderAnimExtra E; E.Seq = Clip(Ladder[I + 1]); E.Weight = X - I; E.FixedTime = 0.f; SAI->SetExtras({ E }); }
 		return;
 	}
 	MxSwingT = 0.f;
+
 	if (SM->IsZipping())
-	{
-		MxAirT = 0.f; MxJumped = false;
-		PlayClip(T(TEXT("Zip_To/ZipStart")), false, 1.f, 0.1f);
+	{   // pull on the webs (0.41 s), the flat superman flight along the path, the reach for the ledge at the catch
+		const FSpiderZip& Z = SM->GetZip();
+		MxAirT = 0.f; MxJumped = false; MxLeap = MxFlail = false;
+		const FName Pull = T(TEXT("Zip_To/ZipPull"));
+		if (Z.T < Len(Pull) * 0.95f) { PlayClip(Pull, false, 1.f, 0.08f); return; }
+		if (!Z.bWallZip && Z.Phase == ESpiderZipPhase::Catch) { PlayClip(T(TEXT("Zip_To/FlyPose_End")), true, 0.f, 0.15f); return; }
+		PlayClip(T(TEXT("Zip_To/FlyPose_Straight")), true, 0.f, 0.18f);
 		return;
 	}
+
 	if (SM->IsOnWall())
 	{
-		MxAirT = 0.f; MxJumped = false;
-		const float Ws = GetVelocity().Size() / M;
-		if (SM->GetWall().bAuto)
-		{   // wall run: the wall on his left or right (which side of him it is, facing the way he runs)
-			const FVector RunDir = FVector(GetVelocity().X, GetVelocity().Y, 0.f).GetSafeNormal();
-			const bool bWallOnLeft = (FVector::CrossProduct(RunDir, SM->GetWall().Normal).Z) < 0.f;
-			PlayClip(T(bWallOnLeft ? TEXT("WallRunning/WallRun_Left") : TEXT("WallRunning/WallRun_Right")), true, FMath::Clamp(Ws / 9.f, 0.8f, 1.6f), 0.12f);
+		MxAirT = 0.f; MxJumped = false; MxLeap = MxFlail = false;
+		const FSpiderWall& W = SM->GetWall();
+		const FVector N = W.Normal;
+		const FVector V = GetVelocity();
+		const FVector Along = V - N * (V | N);
+		const float Ws = Along.Size() / M;
+		if (W.bAuto)
+		{   // the wall run, body on the facade facing the run: straight up / down = the run; along the wall = the wall run that
+			// leans toward wall-up (against the pull down the wall)
+			const FVector H = Along.GetSafeNormal();
+			if (FMath::Abs(H.Z) > 0.6f || H.IsNearlyZero()) { PlayClip(T(TEXT("Locomotion/Running")), true, FMath::Clamp(Ws / 8.f, 0.8f, 1.5f), 0.12f); return; }
+			const bool bUpOnRight = (FVector::CrossProduct(N, H) | FVector::UpVector) > 0.f;
+			PlayClip(T(bUpOnRight ? TEXT("WallRunning/WallRun_Right") : TEXT("WallRunning/WallRun_Left")), true, FMath::Clamp(Ws / 9.f, 0.8f, 1.6f), 0.12f);
 			return;
 		}
-		PlayClip(T(TEXT("WallRunning/LowCrawl_F")), true, Ws > 0.3f ? FMath::Clamp(Ws / 2.f, 0.5f, 3.f) : 0.f, 0.25f);
+		if (Ws > 0.3f) { PlayClip(T(TEXT("WallRunning/LowCrawl_F")), true, FMath::Clamp(Ws / 2.f, 0.5f, 3.f), 0.2f); return; }
+		PlayClip(T(TEXT("WallRunning/Idles/LowCrawl_LF")), true, 1.f, 0.3f);   // the climb idle: still on the wall, breathing
 		return;
 	}
+
 	if (SM->IsFalling() && SM->GetWallLaunchT() < 0.7f)
 	{
 		const FName J = T(SM->IsWallLaunchRight() ? TEXT("WallRunning/Jumps/JumpFromRun_R") : TEXT("WallRunning/Jumps/JumpFromRun_L"));
@@ -1404,35 +1477,63 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 	if (SM->IsFalling())
 	{
 		MxAirT += DeltaTime; MxMinVz = FMath::Min(MxMinVz, Vz);
+		const float Hm = SM->GetHeightAboveFloorM();
 		if (MxAirT <= DeltaTime + 1e-4f)
 		{
 			MxJumped = Vz > 2.f && MxGroundT < 0.1f;
 			MxFlip = NAME_None;
-			if (!MxJumped && SM->GetTimeSinceRelease() < 0.15f && SM->GetHeightAboveFloorM() > 6.f && Hs > 10.f && FMath::FRand() < 0.75f)
-			{   // release: apex twist or crazy flip, alternating, on the web hand's side
-				const bool bR = SM->GetSwing().bRightHand;
-				const bool bTwist = MxLastFlip != FName("twist");
-				MxFlip = bTwist ? T(bR ? TEXT("WebSwinging/Transition/FromSwing/ApexTwist/Final/ApexTwist_R_F") : TEXT("WebSwinging/Transition/FromSwing/ApexTwist/Final/ApexTwist_L_F"))
-				                : T(bR ? TEXT("WebSwinging/Transition/FromSwing/ForwardRollFlip/Final/CrazyFlip_F_R") : TEXT("WebSwinging/Transition/FromSwing/ForwardRollFlip/Final/CrazyFlip_F_L"));
-				MxLastFlip = bTwist ? FName("twist") : FName("flip");
-				if (!Clip(MxFlip)) MxFlip = NAME_None;
+			MxLeap = !bWasSwinging && SM->GetZip().bPointLaunch && SM->GetTimeSinceRelease() < 0.15f;
+			MxFlail = false;
+			if (!MxJumped && !MxLeap && bWasSwinging && SM->GetTimeSinceRelease() < 0.15f)
+			{
+				if (Hm > 6.f && Hs > 10.f && FMath::FRand() < 0.75f)
+				{   // release trick on the web hand's side, never the same twice; the long ones only with the height for them
+					const bool bR = SM->GetSwing().bRightHand;
+					TArray<FName> Opts;
+					if (MxLastFlip != FName("twist")) Opts.Add(FName("twist"));
+					if (MxLastFlip != FName("flip") && Hm > 12.f) Opts.Add(FName("flip"));
+					if (MxLastFlip != FName("back") && Hm > 22.f && Vz > 4.f) Opts.Add(FName("back"));
+					if (Opts.Num())
+					{
+						const FName K = Opts[FMath::RandRange(0, Opts.Num() - 1)];
+						MxFlip = K == FName("twist") ? T(bR ? TEXT("WebSwinging/Transition/FromSwing/ApexTwist/Final/ApexTwist_R_F") : TEXT("WebSwinging/Transition/FromSwing/ApexTwist/Final/ApexTwist_L_F"))
+							: K == FName("flip") ? T(bR ? TEXT("WebSwinging/Transition/FromSwing/ForwardRollFlip/Final/CrazyFlip_F_R") : TEXT("WebSwinging/Transition/FromSwing/ForwardRollFlip/Final/CrazyFlip_F_L"))
+							: T(TEXT("WebSwinging/Transition/FromSwing/FlipToApex/BackflipToApex"));
+						MxLastFlip = K;
+						if (!Clip(MxFlip)) MxFlip = NAME_None;
+					}
+				}
+				MxFlail = MxFlip.IsNone() && Hs > 8.f;   // a plain release at speed: arms and legs flail for a moment
 			}
 		}
 		if (!MxFlip.IsNone() && MxAirT < Len(MxFlip) * 0.95f) { PlayClip(MxFlip, false, 1.f, 0.1f); return; }
-		if (!MxJumped && MxAirT < 0.15f && SM->GetTimeSinceRelease() > 0.5f) return;   // a curb drop
-		if (Vz < -8.f && MxAirT > 0.3f) { PlayClip(T(TEXT("AirTime/SkyDivePose_F")), true, 0.f, 0.35f); return; }
-		PlayClip(T(TEXT("AirTime/Apex_F")), true, 0.f, 0.3f);
+		if (!MxJumped && !MxLeap && MxAirT < 0.15f && SM->GetTimeSinceRelease() > 0.5f) return;   // a curb drop
+		if (MxLeap && MxAirT < 0.7f && Vz > 0.f) { PlayClip(T(TEXT("WebSwinging/Transition/FromSwing/Dynamic/DynamicLeap")), true, 0.f, 0.12f); return; }
+		if (MxFlail && MxAirT < 0.7f) { PlayClip(T(TEXT("Unsorted/MyFlail1")), true, 1.3f, 0.12f); return; }
+		// the air pose by vertical speed and height (the original's BS_Airtime): rising arms up, the apex, falling, reaching
+		// for the ground when it is close, skydive when falling fast, head-first when diving steeply; a long slow fall loops
+		FName Pose = T(TEXT("AirTime/Apex_F"));
+		float Rate = 0.f;
+		if (Vz < -18.f && MxAirT > 0.6f && -Vz > 1.5f * Hs) Pose = T(TEXT("AirTime/StraightDive"));
+		else if (Vz < -8.f && MxAirT > 0.3f) Pose = Hm < 5.f ? T(TEXT("AirTime/AirPose_Low_F")) : T(TEXT("AirTime/SkyDivePose_F"));
+		else if (Vz < -2.f) Pose = Hm < 3.5f ? T(TEXT("AirTime/AirPose_Low_F")) : T(TEXT("AirTime/AirPose_Low"));
+		else if (Vz > 3.f) Pose = T(TEXT("AirTime/AirPose_High"));
+		if (MxAirT > 1.2f && Vz < -2.f && Vz > -8.f && Hs < 6.f && Hm > 3.5f) { Pose = T(TEXT("Unsorted/Falling_Idle")); Rate = 1.f; }
+		PlayClip(Pose, true, Rate, 0.3f);
 		return;
 	}
+
 	if (MxAirT > 0.25f)
-	{   // landing: hard -> the full landing take, otherwise the short one
-		MxLandClip = MxMinVz < -14.f ? T(TEXT("Land/LAnd_F")) : T(TEXT("Land/Land"));
+	{   // landing: running fast = a roll that keeps the momentum; otherwise hard -> the full landing, else the short one
+		if (Hs > 8.f) MxLandClip = MxMinVz < -10.f ? T(TEXT("Unsorted/RollForward1")) : T(TEXT("Unsorted/SmallRoll"));
+		else MxLandClip = MxMinVz < -14.f ? T(TEXT("Land/LAnd_F")) : T(TEXT("Land/Land"));
 		MxLandT = 0.f;
-		PlayClip(MxLandClip, false, 1.f, 0.08f);
+		PlayClip(MxLandClip, false, Hs > 8.f ? 1.3f : 1.f, 0.08f);
 	}
-	MxAirT = 0.f; MxMinVz = 0.f; MxJumped = false; MxFlip = NAME_None;
+	MxAirT = 0.f; MxMinVz = 0.f; MxJumped = false; MxFlip = NAME_None; MxLeap = MxFlail = false;
 	MxLandT += DeltaTime;
-	if (!MxLandClip.IsNone() && MxLandT < Len(MxLandClip) * 0.85f && Hs < 6.f) { PlayClip(MxLandClip, false, 1.f, 0.08f); return; }
+	const bool bRoll = MxLandClip == T(TEXT("Unsorted/RollForward1")) || MxLandClip == T(TEXT("Unsorted/SmallRoll"));
+	if (!MxLandClip.IsNone() && MxLandT < Len(MxLandClip) * (bRoll ? 0.85f / 1.3f : 0.85f) && (Hs < 6.f || bRoll)) { PlayClip(MxLandClip, false, bRoll ? 1.3f : 1.f, 0.08f); return; }
 	MxLandClip = NAME_None;
 	if (SM->IsPerched()) { PlayClip(SM->GetPerchTime() < Len(T(TEXT("Zip_To/LandInPerch"))) * 0.9f ? T(TEXT("Zip_To/LandInPerch")) : T(TEXT("Locomotion/Idle/Perch_F")), SM->GetPerchTime() > 1.5f, 1.f, 0.15f); return; }
 	const int32 Want = Hs > (MxTier == 3 ? 6.5f : 7.5f) ? 3 : Hs > (MxTier >= 2 ? 0.6f : 1.0f) ? 2 : 0;

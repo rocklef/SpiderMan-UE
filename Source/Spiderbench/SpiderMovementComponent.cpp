@@ -329,6 +329,7 @@ bool USpiderMovementComponent::StepWall(float H)
 		bJumpPressed = false;
 		Velocity = (N * 8.5f + FVector(0.f, 0.f, 10.f)) * M;
 		WallCooldown = 0.4f;
+		WallLaunchT = 0.f; bLaunchRight = (MoveInput | Right) >= 0.f;   // the jump-off-the-wall clip (same as the run launch)
 		SetMovementMode(MOVE_Falling);
 		return false;
 	}
