@@ -293,8 +293,15 @@ void ATrailerDirector::TickInspect(float Dt)
 	FVector Pos, To;
 	if (!Life->SampleShopfront(Stop * 13 + 5, FMath::Frac(Stop * 0.137f + 0.07f), 450.f, Pos, To)) return;
 	Pos.Z += 170.f;
-	const float Pitch = ShotT < 1.1f ? 4.f : 32.f;
-	SetActorLocationAndRotation(Pos, FRotator(Pitch, To.Rotation().Yaw, 0.f));
+	float Pitch = ShotT < 1.1f ? 4.f : 32.f;
+	float ShotYaw = To.Rotation().Yaw;
+	if (FParse::Param(FCommandLine::Get(), TEXT("InspectWalk")))
+	{   // street furniture: stand on the walk 2.5 m from the curb, look along the sidewalk (A) and back the other way (B)
+		Pos += To * 250.f;
+		ShotYaw += ShotT < 1.1f ? 70.f : -110.f;
+		Pitch = -10.f;
+	}
+	SetActorLocationAndRotation(Pos, FRotator(Pitch, ShotYaw, 0.f));
 	Cam->SetCurrentFocalLength(18.f); Cam->CurrentAperture = 11.f;
 	APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
 	if (PC && ShotT < Dt * 1.5f && PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();

@@ -312,7 +312,10 @@ def prop_material():
     nk.set_editor_property('collection', unreal.load_asset('/Game/City/MPC_City'))
     nk.set_editor_property('parameter_name', 'NightK')
     C3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
-    base = custom(mat, 'int P = (int)(Part + 0.5); float3 c = Col; if (P == 3) c = float3(0.012, 0.014, 0.016); return c;',
+    # PAINT (part 1) is white in the model: the browser tints it per instance, by default 0x3b3e40
+    base = custom(mat, 'int P = (int)(Part + 0.5); float3 c = Col; if (P == 3) c = float3(0.012, 0.014, 0.016);\n'
+                       'if (P == 1) c = Col * float3(0.044, 0.048, 0.051);\n'
+                       'return c;',
                   C3, ['Col', 'Part'], -400, 0)
     rm = custom(mat, 'int P = (int)(Part + 0.5); float r = 0.7, m = 0;\n'
                      'if (P == 1) r = 0.32; else if (P == 2) { r = 0.28; m = 1; } else if (P == 3) r = 0.04;\n'
