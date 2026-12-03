@@ -301,8 +301,21 @@ void ATrailerDirector::TickInspect(float Dt)
 		ShotYaw += ShotT < 1.1f ? 70.f : -110.f;
 		Pitch = -10.f;
 	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("InspectCars")))
+	{   // traffic: follow a car from its front quarter (A) and its rear quarter (B), 6.5 m off, 1.5 m up
+		FVector CP; float CY;
+		if (Life->CarPose(Stop, CP, CY))
+		{
+			const float Off = ShotT < 1.1f ? 40.f : 150.f;
+			Pos = CP + FRotator(0.f, CY + Off, 0.f).Vector() * 650.f + FVector(0, 0, 150.f);
+			const FRotator Look = (CP + FVector(0, 0, 70.f) - Pos).Rotation();
+			ShotYaw = Look.Yaw; Pitch = Look.Pitch;
+			Cam->FocusSettings.FocusMethod = ECameraFocusMethod::Manual;
+			Cam->FocusSettings.ManualFocusDistance = FVector::Dist(Pos, CP);
+		}
+	}
 	SetActorLocationAndRotation(Pos, FRotator(Pitch, ShotYaw, 0.f));
-	Cam->SetCurrentFocalLength(18.f); Cam->CurrentAperture = 11.f;
+	Cam->SetCurrentFocalLength(FParse::Param(FCommandLine::Get(), TEXT("InspectCars")) ? 28.f : 18.f); Cam->CurrentAperture = 11.f;
 	APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0);
 	if (PC && ShotT < Dt * 1.5f && PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
 	auto Shot2 = [&](const TCHAR* Tag)

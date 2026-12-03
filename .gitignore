@@ -8,3 +8,7 @@ Import/
 Renders/
 *.blend1
 __pycache__/
+
+# City Sample Vehicles (Epic, Fab; ~5 GB): copy cars + vans from the launcher VaultCache, then run
+# Tools/prep_csv_vehicles.py and Tools/make_vehicle_paints.py
+Content/CitySampleVehicles/

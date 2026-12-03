@@ -1,5 +1,6 @@
 #include "CityLife.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -163,9 +164,110 @@ void ACityLife::BeginPlay()
 }
 
 // ------------------------------------------------------------------ traffic
+// City Sample Vehicles (Epic, Fab): cars and vans, Nanite bodies. Paint is a material parameter, not per-instance data,
+// so each type gets a few body meshes with their own paint (a Model each); glass, brake pads and the four wheels are
+// shared per type and moved with the body, the wheels rolling about their own hubs (the meshes sit in car space).
+bool ACityLife::SetupCitySampleVehicles()
+{
+	struct FDef { const TCHAR* Folder; const TCHAR* Key; float W; bool bVan; bool bOwnPaint = false; };
+	const FDef Defs[] = {
+		{TEXT("vehicle02_Car"), TEXT("vehCar_vehicle02"), 0.13f, false}, {TEXT("vehicle03_Car"), TEXT("vehCar_vehicle03"), 0.12f, false},
+		{TEXT("vehicle05_Car"), TEXT("vehCar_vehicle05"), 0.12f, false}, {TEXT("vehicle06_Car"), TEXT("vehCar_vehicle06"), 0.11f, false},
+		{TEXT("vehicle07_Car"), TEXT("vehCar_vehicle07"), 0.10f, false}, {TEXT("vehicle12_Car"), TEXT("vehCar_vehicle12"), 0.20f, false, true},   // the yellow cab (own livery)
+		{TEXT("vehicle13_Car"), TEXT("vehCar_vehicle13"), 0.03f, false, true},   // the police car (own livery, light bar)
+		{TEXT("vehicle01_Van"), TEXT("vehVan_vehicle01"), 0.09f, true},
+		{TEXT("vehicle09_Van"), TEXT("vehVan_vehicle09"), 0.09f, true},
+	};
+	// the browser game's street mix (taxis are their own model)
+	const uint32 CarPaint[] = {0xf2f2f0, 0x1a1a1c, 0x8d9196, 0x1f2d4a, 0x6e1a1a, 0x2f4a3a};
+	const uint32 VanPaint[] = {0xf2f2f0, 0xd6d6d2, 0xb5b8bc, 0x2b2d30, 0x1f2d4a, 0x9a2420};
+	auto Mesh = [](const FDef& D, const FString& N) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CitySampleVehicles/%s/Mesh/%s.%s"), D.Folder, *N, *N)); };
+	auto NewISM = [this](UStaticMesh* SM, const FString& Name, float Cull, bool bCollide)
+	{
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, FName(*Name));
+		C->SetStaticMesh(SM);
+		C->SetMobility(EComponentMobility::Movable);
+		if (bCollide)
+		{   // he can land on the roofs (box collision per body, Tools/prep_csv_vehicles.py)
+			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			C->SetCollisionObjectType(ECC_WorldDynamic);
+			C->SetCollisionResponseToAllChannels(ECR_Ignore);
+			C->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		}
+		else C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCullDistances(0, Cull);
+		C->SetupAttachment(Root);
+		C->RegisterComponent();
+		PartComps.Add(C);
+		return C;
+	};
+	float WSum = 0.f;
+	for (const FDef& D : Defs)
+	{
+		UStaticMesh* Body = Mesh(D, FString::Printf(TEXT("SM_%s_No_Wheel"), D.Key));
+		if (!Body) { UE_LOG(LogTemp, Warning, TEXT("SB_LIFE missing City Sample vehicle %s"), D.Folder); continue; }
+		FVehType T;
+		const TCHAR* WN[4] = {TEXT("Front_L"), TEXT("Front_R"), TEXT("Rear_L"), TEXT("Rear_R")};
+		float MinZ = 0.f;
+		bool bWheels = true;
+		for (int32 w = 0; w < 4; ++w)
+		{
+			UStaticMesh* WM = Mesh(D, FString::Printf(TEXT("SM_Wheel_%s_%s"), WN[w], D.Key));
+			if (!WM) { bWheels = false; break; }
+			const FBox B = WM->GetBoundingBox();
+			T.Hub[w] = B.GetCenter();
+			T.R = (B.Max.Z - B.Min.Z) * 0.5f;
+			MinZ = FMath::Min(MinZ, (float)B.Min.Z);
+			T.Wheel[w] = NewISM(WM, FString::Printf(TEXT("Whl_%s_%d"), D.Key, w), 20000.f, false);
+		}
+		if (!bWheels) { UE_LOG(LogTemp, Warning, TEXT("SB_LIFE %s: wheels missing"), D.Folder); continue; }
+		if (UStaticMesh* G = Mesh(D, FString::Printf(TEXT("SM_All_Trans_%s"), D.Key))) T.Rigid.Add(NewISM(G, FString::Printf(TEXT("Gls_%s"), D.Key), 30000.f, false));
+		if (UStaticMesh* LB = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CitySampleVehicles/%s/Mesh/Transparent/lightBar_01_trans.lightBar_01_trans"), D.Folder)))
+			T.Rigid.Add(NewISM(LB, FString::Printf(TEXT("Bar_%s"), D.Key), 30000.f, false));
+		for (const TCHAR* Side : {TEXT("L"), TEXT("R")})
+			if (UStaticMesh* Br = Mesh(D, FString::Printf(TEXT("SM_Brake_Pad_%s_%s"), Side, D.Key))) T.Rigid.Add(NewISM(Br, FString::Printf(TEXT("Brk%s_%s"), Side, D.Key), 12000.f, false));
+		const int32 Ti = Types.Add(T);
+		// the paint slot: a material instance with a BaseColor parameter (MI_Veh_CarPaint)
+		int32 PaintSlot = INDEX_NONE;
+		for (int32 i = 0; i < Body->GetStaticMaterials().Num(); ++i)
+			if (Body->GetStaticMaterials()[i].MaterialSlotName.ToString().Contains(TEXT("carPaint"))) PaintSlot = i;
+		const uint32* Pal = D.bVan ? VanPaint : CarPaint;
+		const int32 NV = D.bOwnPaint ? 1 : D.bVan ? UE_ARRAY_COUNT(VanPaint) : UE_ARRAY_COUNT(CarPaint);
+		for (int32 v = 0; v < NV; ++v)
+		{
+			UInstancedStaticMeshComponent* C = NewISM(Body, FString::Printf(TEXT("Veh_%s_%d"), D.Key, v), 45000.f, true);
+			if (PaintSlot != INDEX_NONE && !D.bOwnPaint)
+			{   // baked paints (Tools/make_vehicle_paints.py: palette lookup off, BaseColor = Pal[v]); a runtime BaseColor
+				// alone does nothing while the material's "Paint Variation" switch is on
+				const FString PN = FString::Printf(TEXT("MI_%s_%d"), D.Key, v);
+				if (UMaterialInterface* Mi = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/CityLife/VehiclePaint/%s.%s"), *PN, *PN)))
+					C->SetMaterial(PaintSlot, Mi);
+				else if (UMaterialInstanceDynamic* MID = C->CreateDynamicMaterialInstance(PaintSlot))
+					MID->SetVectorParameterValue(TEXT("BaseColor"), Lin(Pal[v]));
+			}
+			Models.Add(C);
+			ModelType.Add(Ti);
+			ModelHalfLen.Add(Body->GetBounds().BoxExtent.X / 100.f);
+			ModelLift.Add(FMath::Max(0.f, -MinZ));
+			ModelExtent.Add(Body->GetBoundingBox().GetExtent());
+			ModelExtent.Last().Z = Body->GetBoundingBox().Max.Z;
+			ModelWheel.Add(FVector(0.f, 0.f, T.R));
+			ModelBig.Add(false);
+			WSum += D.W / NV;
+			ModelWeight.Add(WSum);
+		}
+	}
+	if (!Models.Num()) return false;
+	for (float& W : ModelWeight) W /= WSum;
+	UE_LOG(LogTemp, Display, TEXT("SB_LIFE City Sample Vehicles: %d types, %d paint variants"), Types.Num(), Models.Num());
+	return true;
+}
+
 void ACityLife::SetupVehicles()
 {
 	float WSum = 0.f;
+	const bool bCsv = !FParse::Param(FCommandLine::Get(), TEXT("OldCars")) && SetupCitySampleVehicles();   // -OldCars: the browser models
+	if (!bCsv)
 	for (const FModelDef& Def : GModels)
 	{
 		UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CityLife/Vehicles/vehicles/StaticMeshes/%s.%s"), Def.Name, Def.Name));
@@ -195,11 +297,12 @@ void ACityLife::SetupVehicles()
 		ModelExtent.Last().Z = SM->GetBoundingBox().Max.Z;   // from the road (z 0) to the roof
 		ModelWheel.Add(WheelFor(Def.Name));
 		ModelBig.Add(Def.bBigOnly);
+		ModelType.Add(-1);
 		WSum += Def.W;
 		ModelWeight.Add(WSum);
 	}
 	if (!Models.Num()) return;
-	for (float& W : ModelWeight) W /= WSum;
+	if (!bCsv) for (float& W : ModelWeight) W /= WSum;
 	Cars.SetNum(NumCars);
 	const FVector P = PlayerLoc();
 	for (FCar& C : Cars) { C.Model = -1; PlaceCar(C, P, true); }
@@ -229,7 +332,14 @@ void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 			C.Inst = Models[M]->AddInstance(FTransform(Pos), true);
 			const FLinearColor Paint = PaintFor(Models[M]->GetStaticMesh()->GetName());
 			const FVector Wh = ModelWheel[M];
-			Models[M]->SetCustomData(C.Inst, {Paint.R, Paint.G, Paint.B, 0.f, (float)Wh.X, (float)Wh.Y, (float)Wh.Z, 0.f});
+			if (ModelType[M] < 0) Models[M]->SetCustomData(C.Inst, {Paint.R, Paint.G, Paint.B, 0.f, (float)Wh.X, (float)Wh.Y, (float)Wh.Z, 0.f});
+			else
+			{   // this car's slot in its type's shared parts (all added together, never removed: one index for all)
+				FVehType& T = Types[ModelType[M]];
+				for (UInstancedStaticMeshComponent* P : T.Rigid) P->AddInstance(FTransform(Pos), true);
+				for (UInstancedStaticMeshComponent* P : T.Wheel) P->AddInstance(FTransform(Pos), true);
+				C.PartInst = T.N++;
+			}
 			C.HalfLen = ModelHalfLen[M];
 		}
 		C.Lane = Li; C.Conn = -1; C.S = S;
@@ -239,6 +349,15 @@ void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 		C.Pos = Pos; C.Yaw = FMath::RadiansToDegrees(FMath::Atan2(L.D.Y, L.D.X));
 		return;
 	}
+}
+
+bool ACityLife::CarPose(int32 I, FVector& OutPos, float& OutYaw) const
+{
+	if (!Cars.Num()) return false;
+	const FCar& C = Cars[(I * 37) % Cars.Num()];
+	if (C.Model < 0) return false;
+	OutPos = C.Pos; OutYaw = C.Yaw;
+	return true;
 }
 
 int32 ACityLife::Light(uint8 Sig) const
@@ -397,7 +516,19 @@ void ACityLife::StepCars(float Dt)
 			C.Yaw = FMath::RadiansToDegrees(FMath::Atan2(N.D.Y, N.D.X));
 		}
 		else C.Pos = ConnPos(Lanes[C.Lane].Out[C.Conn], C.S, C.Yaw);
-		Models[C.Model]->UpdateInstanceTransform(C.Inst, FTransform(FRotator(0.f, C.Yaw, 0.f), C.Pos + FVector(0, 0, ModelLift[C.Model])), true, false, true);
+		const FTransform CarT(FRotator(0.f, C.Yaw, 0.f), C.Pos + FVector(0, 0, ModelLift[C.Model]));
+		Models[C.Model]->UpdateInstanceTransform(C.Inst, CarT, true, false, true);
+		if (ModelType[C.Model] >= 0)
+		{   // City Sample car: glass / brakes ride with the body, each wheel rolls about its own hub
+			const FVehType& T = Types[ModelType[C.Model]];
+			for (UInstancedStaticMeshComponent* P : T.Rigid) P->UpdateInstanceTransform(C.PartInst, CarT, true, false, true);
+			if (C.V > 1.f) C.Spin = FMath::Fmod(C.Spin + C.V * Dt / T.R, 2.f * PI);
+			const FTransform Roll(FQuat(FVector::YAxisVector, C.Spin));
+			for (int32 w = 0; w < 4; ++w)
+				T.Wheel[w]->UpdateInstanceTransform(C.PartInst, FTransform(-T.Hub[w]) * Roll * FTransform(T.Hub[w]) * CarT, true, false, true);
+		}
+		else
+		{   // the browser models: camera fade and wheel spin in the material
 		{   // camera fade: is the camera inside this car's box (+40 cm)? then dither it out, else back in (0.2 s)
 			const FVector Lc = FRotator(0.f, C.Yaw, 0.f).UnrotateVector(CamLoc - C.Pos);
 			const FVector E = ModelExtent[C.Model];
@@ -415,8 +546,10 @@ void ACityLife::StepCars(float Dt)
 			C.Spin = FMath::Fmod(C.Spin + C.V * Dt / ModelWheel[C.Model].Z, 2.f * PI);
 			Models[C.Model]->SetCustomDataValue(C.Inst, 3, C.Spin, false);
 		}
+		}
 	}
 	for (UInstancedStaticMeshComponent* M : Models) M->MarkRenderStateDirty();
+	for (UInstancedStaticMeshComponent* M : PartComps) if (!Models.Contains(M)) M->MarkRenderStateDirty();
 	CamInsideFrames += bCamInside; ++LoggedFrames;
 }
 

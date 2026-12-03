@@ -25,6 +25,8 @@ public:
 	// a storefront to look at: a point on sidewalk loop (I mod loops) at perimeter fraction F, pushed Lat cm toward the
 	// curb, and the direction from there to the buildings (inspection camera)
 	bool SampleShopfront(int32 I, float F, float Lat, FVector& OutPos, FVector& OutToShop) const;
+	// a moving car to look at (I mod cars, City Sample cars first): position and heading (inspection camera)
+	bool CarPose(int32 I, FVector& OutPos, float& OutYaw) const;
 
 	UPROPERTY(EditAnywhere, Category = "Life") int32 NumCars = 220;
 	UPROPERTY(EditAnywhere, Category = "Life") float CarRadius = 33000.f;   // cm around the player
@@ -48,7 +50,7 @@ private:
 	{
 		int32 Lane = 0, Conn = -1, Next = -1;   // Conn >= 0: driving the turn connector Lane.Out[Conn]
 		float S = 0.f, V = 0.f, V0 = 12.f, HalfLen = 2.5f, Spin = 0.f, Fade = 0.f;
-		int32 Model = 0, Inst = 0;
+		int32 Model = 0, Inst = 0, PartInst = -1;   // PartInst: this car's slot in its type's glass / brake / wheel meshes
 		FVector Pos = FVector::ZeroVector; float Yaw = 0.f;
 	};
 	struct FLoop { FVector2D Min, Max; float Y = 0.f; };
@@ -65,6 +67,9 @@ private:
 	bool InView(const FVector& P, float MaxDist) const;
 	void SetGait(FPed& P, bool bRun);
 
+	// City Sample Vehicles: one body mesh per paint variant (a Model), shared glass / brakes / 4 wheels per type
+	struct FVehType { TArray<UInstancedStaticMeshComponent*> Rigid; UInstancedStaticMeshComponent* Wheel[4] = {}; FVector Hub[4]; float R = 35.f; int32 N = 0; };
+	bool SetupCitySampleVehicles();
 	bool LoadNetwork();
 	void SetupVehicles();
 	void SetupPeople();
@@ -96,6 +101,9 @@ private:
 	TArray<TArray<FIntPoint>> Neigh;   // per loop corner (loop*4+k): (loop, corner) straight across a street
 	TArray<FVector> Crossers;          // people on a crosswalk (cars yield to them)
 	TArray<bool> bFemale;          // per PeopleMeshes entry
+	TArray<FVehType> Types;
+	TArray<int32> ModelType;   // per Model: its FVehType, -1 for the old browser models
+	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComps;
 	TArray<float> ModelHalfLen;
 	TArray<float> ModelLift;   // cm: raises a model whose lowest point is below its pivot (tyres sinking into the road)
 	TArray<FVector> ModelExtent;   // local bounding box half size (cm), for the camera fade

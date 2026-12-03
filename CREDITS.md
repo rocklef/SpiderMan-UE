@@ -29,3 +29,6 @@ In /Game/CityLife/PropsHQ, placed by StreetProps.
 ## Street props modelled for Spiderbench
 
 Traffic masts and posts, USPS mailbox, Muni-Meter, newsboxes, newsstand, bus shelter and stop sign, bike rack, hot-dog cart, LinkNYC-style kiosk, Con Ed steam stack, tree-pit guard, blade signs and doorman canopies: modelled for this project in Patch cloud Blender (Tools/blender/street_props.py).
+
+## Vehicles
+- City Sample Vehicles by Epic Games (Fab), used under the Fab / Unreal Engine content licence: cars vehicle02, 03, 05, 06, 07, 12 (taxi), 13 (police) and vans vehicle01, 09. Not stored in git.
