@@ -74,6 +74,14 @@ void FSpiderTelemetry::Tick(ACharacter* Ch, const USpiderMovementComponent* SM, 
 		}
 		Probes++;
 		if (bAny) InsideProbes++;
+		if (Probes % 5 == 0)
+		{   // body size check: component scale, bone world scales, head-to-hips length
+			auto Sc = [&](const TCHAR* B) { const FName N = SpiderBones::Resolve(Ref, B); return N.IsNone() ? -1.f : (float)Mesh->GetBoneTransform(Mesh->GetBoneIndex(N)).GetScale3D().GetMax(); };
+			auto Ps = [&](const TCHAR* B) { const FName N = SpiderBones::Resolve(Ref, B); return N.IsNone() ? FVector::ZeroVector : Mesh->GetBoneLocation(N); };
+			UE_LOG(LogTemp, Display, TEXT("SB_SIZE mode=%s comp=%.3f root=%.3f hips=%.3f spine2=%.3f head=%.3f hand=%.3f headHips=%.1f handSpan=%.1f"), Mode,
+				Mesh->GetComponentScale().GetMax(), (float)Mesh->GetBoneTransform(0).GetScale3D().GetMax(), Sc(TEXT("hips")), Sc(TEXT("spine2")), Sc(TEXT("head")), Sc(TEXT("hand_L")),
+				FVector::Dist(Ps(TEXT("head")), Ps(TEXT("hips"))), FVector::Dist(Ps(TEXT("hand_L")), Ps(TEXT("hand_R"))));
+		}
 	}
 }
 

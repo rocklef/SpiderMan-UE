@@ -624,5 +624,13 @@ void FSpiderPoseNode::Evaluate_AnyThread(FPoseContext& Output)
 {
 	FSpiderAnimProxy* P = static_cast<FSpiderAnimProxy*>(Output.AnimInstanceProxy);
 	P->EvaluateLayers(Output);
+	// the Traversal model's root carries a 2x scale in the MESH rest pose (its geometry is built around it), but its shared
+	// skeleton and every clip have the root at 1x: clips that key the root (swings, air poses, wall runs, zips) wrote 1x over
+	// it and he shrank to half size, blends in between (1.4x, 1.7x). The root's scale is the mesh's, never the clip's.
+	if (Output.Pose.GetNumBones() > 0)
+	{
+		const FCompactPoseBoneIndex Root(0);
+		Output.Pose[Root].SetScale3D(Output.Pose.GetRefPose(Root).GetScale3D());
+	}
 	P->ApplyProcedural(Output.Pose);
 }
