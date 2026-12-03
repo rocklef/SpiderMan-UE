@@ -28,10 +28,10 @@ public:
 	// a moving car to look at (I mod cars, City Sample cars first): position and heading (inspection camera)
 	bool CarPose(int32 I, FVector& OutPos, float& OutYaw) const;
 
-	UPROPERTY(EditAnywhere, Category = "Life") int32 NumCars = 220;
-	UPROPERTY(EditAnywhere, Category = "Life") float CarRadius = 33000.f;   // cm around the player
-	UPROPERTY(EditAnywhere, Category = "Life") int32 NumPeds = 110;
-	UPROPERTY(EditAnywhere, Category = "Life") float PedRadius = 16000.f;
+	UPROPERTY(EditAnywhere, Category = "Life") int32 NumCars = 360;
+	UPROPERTY(EditAnywhere, Category = "Life") float CarRadius = 22000.f;   // cm around the player
+	UPROPERTY(EditAnywhere, Category = "Life") int32 NumPeds = 300;
+	UPROPERTY(EditAnywhere, Category = "Life") float PedRadius = 9000.f;
 
 protected:
 	virtual void BeginPlay() override;
@@ -50,6 +50,7 @@ private:
 	{
 		int32 Lane = 0, Conn = -1, Next = -1;   // Conn >= 0: driving the turn connector Lane.Out[Conn]
 		float S = 0.f, V = 0.f, V0 = 12.f, HalfLen = 2.5f, Spin = 0.f, Fade = 0.f;
+		float StopT = 0.f;   // seconds standing still (gridlock breaker)
 		int32 Model = 0, Inst = 0, PartInst = -1;   // PartInst: this car's slot in its type's glass / brake / wheel meshes
 		FVector Pos = FVector::ZeroVector; float Yaw = 0.f;
 	};
@@ -61,10 +62,16 @@ private:
 		int32 Mesh = 0, Walk = 0; float BaseSpeed = 130.f;
 		bool bCross = false; FVector CrossA = FVector::ZeroVector, CrossB = FVector::ZeroVector; float CrossT = 0.f;
 		int32 NextLoop = 0; float NextU = 0.f;
-		float FleeT = 0.f;   // > 0: startled by Spider-Man, running away
+		float CheerT = 0.f;   // > 0: waving / cheering / clapping at Spider-Man
+		float ReactIn = 0.f;   // > 0: has seen him, starts cheering when this runs out (ripples outward from him)
+		float Cooldown = 0.f;   // > 0: cheered recently, carries on walking
+		float CheerYaw = 0.f;   // facing while cheering (turns toward him)
 	};
 	float CornerU(const FLoop& L, int32 K) const;
 	bool InView(const FVector& P, float MaxDist) const;
+	bool Seen(const FVector& P, float MaxDist) const;   // in the view cone and not hidden behind a building
+	bool StreetClear(const FVector& A, const FVector& B) const;   // no car coming at this crosswalk
+	void RefreshCandidates();   // sidewalk loops / lanes around where the player is heading (spawn spots)
 	void SetGait(FPed& P, bool bRun);
 
 	// City Sample Vehicles: one body mesh per paint variant (a Model), shared glass / brakes / 4 wheels per type
@@ -92,6 +99,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> IdleM;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> IdleF;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> RunM;   // per mesh: its run clip
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> CheerM;   // per mesh: wave, cheer 01, cheer 03, clap
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> PedComps;
 
 	TArray<FLane> Lanes;
@@ -99,6 +107,9 @@ private:
 	TArray<FCar> Cars;
 	TArray<FPed> Peds;
 	TArray<TArray<FIntPoint>> Neigh;   // per loop corner (loop*4+k): (loop, corner) straight across a street
+	TArray<int32> LoopCand, LaneCand;   // spawn candidates near PedCentre / CarCentre
+	FVector PedCentre = FVector(1e9), CarCentre = FVector(1e9);   // a little ahead of the player, along his velocity
+	int32 PedBudget = 0, CarBudget = 0;   // respawns left this frame (bounds the visibility traces)
 	TArray<FVector> Crossers;          // people on a crosswalk (cars yield to them)
 	TArray<bool> bFemale;          // per PeopleMeshes entry
 	TArray<FVehType> Types;

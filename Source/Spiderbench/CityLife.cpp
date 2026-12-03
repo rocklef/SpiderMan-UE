@@ -156,6 +156,7 @@ void ACityLife::BeginPlay()
 	}
 	if (Zs.Num()) { Zs.Sort(); GroundZ = Zs[Zs.Num() / 2]; }
 
+	RefreshCandidates();
 	SetupVehicles();
 	SetupPeople();
 	bReady = true;
@@ -311,15 +312,18 @@ void ACityLife::SetupVehicles()
 void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 {
 	// a lane near the player (outside a small bubble so nothing pops in under the camera), free around the spawn point
-	for (int32 Try = 0; Try < 80; ++Try)
+	// (spawns go where the camera can't see them: out of the view cone, behind a building, or far off)
+	if (!LaneCand.Num()) return;
+	const FVector Pl = PlayerLoc();
+	for (int32 Try = 0; Try < 40; ++Try)
 	{
-		const int32 Li = FMath::RandRange(0, Lanes.Num() - 1);
+		const int32 Li = LaneCand[FMath::RandRange(0, LaneCand.Num() - 1)];
 		const FLane& L = Lanes[Li];
-		if (!L.Out.Num() || L.Len < 1500.f) continue;
 		const float S = FMath::FRandRange(300.f, FMath::Max(400.f, L.Stop - 600.f));
 		const FVector Pos = LanePos(L, S);
-		const float D = FVector::Dist2D(Pos, Around);
-		if (D > CarRadius || (!bAnywhere && (D < CarRadius * 0.45f || InView(Pos, CarRadius * 1.3f)))) continue;
+		const float DP = FVector::Dist2D(Pos, Pl);
+		if (FVector::Dist2D(Pos, Around) > CarRadius || DP > CarRadius * 1.5f) continue;
+		if (!bAnywhere && (DP < 2500.f || (DP < CarRadius * 1.15f && Seen(Pos, CarRadius * 1.5f)))) continue;
 		bool bFree = true;
 		for (const FCar& O : Cars) if (&O != &C && O.Model >= 0 && O.Conn < 0 && O.Lane == Li && FMath::Abs(O.S - S) < 1400.f) { bFree = false; break; }
 		if (!bFree) continue;
@@ -425,7 +429,10 @@ void ACityLife::StepCars(float Dt)
 	{
 		FCar& C = Cars[i];
 		if (C.Model < 0) continue;
-		if (FVector::Dist2D(C.Pos, Player) > CarRadius * 1.2f) { PlaceCar(C, Player, false); continue; }
+		{   // fell behind: re-place it ahead (far off, or out of sight)
+			const float DP = FVector::Dist2D(C.Pos, Player);
+			if ((DP > CarRadius * 1.5f || (DP > CarRadius * 1.15f && !Seen(C.Pos, CarRadius * 1.5f))) && CarBudget-- > 0) { PlaceCar(C, CarCentre, false); continue; }
+		}
 		const FLane& L = Lanes[C.Lane];
 		const float H = C.HalfLen * 100.f;
 		float Gap = 1e9f, VL = 0.f, LS, LV, LH;
@@ -454,7 +461,7 @@ void ACityLife::StepCars(float Dt)
 					if (const TArray<int32>* Occ = InNode.Find(L.Node))
 						for (int32 j : *Occ) if (Conflicts(C.Lane, L.Out[C.Next].Turn, j)) { bWait = true; break; }
 					if (!bWait && Nearest(L.Out[C.Next].To, -1, -1.f, i, LS, LV, LH) && LS - LH < 2.f * H + 300.f && LV < 150.f) bWait = true;
-					if (bWait)
+					if (bWait && C.StopT < 6.f)   // waited long enough: go (breaks gridlock in dense traffic)
 					{
 						const float Hold = C.S < L.Stop ? L.Stop - C.S - H : ToEnd;
 						if (Hold < Gap) { Gap = FMath::Max(Hold, 0.f); VL = 0.f; }
@@ -492,6 +499,8 @@ void ACityLife::StepCars(float Dt)
 		Acc = FMath::Max(Acc, -900.f);
 		C.V = FMath::Max(0.f, C.V + Acc * Dt);
 		C.S += C.V * Dt;
+		C.StopT = C.V < 50.f ? C.StopT + Dt : 0.f;
+		if (C.StopT > 25.f && CarBudget > 0 && !Seen(C.Pos, CarRadius * 1.5f)) { --CarBudget; C.StopT = 0.f; PlaceCar(C, CarCentre, false); continue; }   // stuck for good, unseen: move it
 		// advance through lane -> connector -> next lane
 		if (C.Conn < 0 && C.S >= L.Len)
 		{
@@ -626,6 +635,8 @@ void ACityLife::SetupPeople()
 		static const TCHAR* IdM[] = {TEXT("m_idle_neutral_01"), TEXT("m_cell_phone_talk_01"), TEXT("m_idle_waiting_01")};
 		for (int32 k = 0; k < 3; ++k) IdleM.Add(Anim(bFemale[Mi] ? IdF[k] : IdM[k]));
 		RunM.Add(Anim(FString(Sx) + TEXT("run_neutral_01")));
+		static const TCHAR* Ch[] = {TEXT("wave_01"), TEXT("cheer_01"), TEXT("cheer_03"), TEXT("claphands_01")};
+		for (const TCHAR* C : Ch) CheerM.Add(Anim(FString(Sx) + C));
 	}
 	if (!PeopleMeshes.Num() || !WalkM[0]) { UE_LOG(LogTemp, Warning, TEXT("SB_LIFE no people assets")); return; }
 	Peds.SetNum(NumPeds);
@@ -636,7 +647,8 @@ void ACityLife::SetupPeople()
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
 		C->bEnableUpdateRateOptimizations = true;
-		C->SetCachedMaxDrawDistance(20000.f);
+		C->bComponentUseFixedSkelBounds = true;
+		C->SetCachedMaxDrawDistance(PedRadius * 1.4f);
 		C->SetupAttachment(Root);
 		C->RegisterComponent();
 		Pd.Comp = C;
@@ -689,6 +701,60 @@ bool ACityLife::InView(const FVector& P, float MaxDist) const
 	return FVector::DotProduct(To.GetSafeNormal(), Cm->GetCameraRotation().Vector()) > FMath::Cos(HalfFov);
 }
 
+bool ACityLife::StreetClear(const FVector& A, const FVector& B) const
+{   // no car heading toward this crosswalk within ~25 m
+	for (const FCar& C : Cars)
+	{
+		if (C.Model < 0) continue;
+		const FVector Q = FMath::ClosestPointOnSegment(FVector(C.Pos.X, C.Pos.Y, 0.f), FVector(A.X, A.Y, 0.f), FVector(B.X, B.Y, 0.f));
+		const FVector To = Q - FVector(C.Pos.X, C.Pos.Y, 0.f);
+		if (To.SizeSquared() < 2500.f * 2500.f && (To.SizeSquared() < 500.f * 500.f || FVector::DotProduct(To, FRotator(0.f, C.Yaw, 0.f).Vector()) > 0.f)) return false;
+	}
+	return true;
+}
+
+bool ACityLife::Seen(const FVector& P, float MaxDist) const
+{
+	if (!InView(P, MaxDist)) return false;
+	const APlayerCameraManager* Cm = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(CityLifeSeen), false);
+	Q.AddIgnoredActor(this);
+	if (const APawn* Pw = UGameplayStatics::GetPlayerPawn(GetWorld(), 0)) Q.AddIgnoredActor(Pw);
+	return !GetWorld()->LineTraceTestByChannel(Cm->GetCameraLocation(), P + FVector(0, 0, 120.f), ECC_Visibility, Q);
+}
+
+void ACityLife::RefreshCandidates()
+{
+	// spawn spots come from around where the player will be in a few seconds, so the streets ahead of a fast swing
+	// fill up before he gets there (the old ring around him left the way ahead empty)
+	const APawn* Pw = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	const FVector Pl = Pw ? Pw->GetActorLocation() : FVector::ZeroVector;
+	FVector V = Pw ? Pw->GetVelocity() : FVector::ZeroVector; V.Z = 0.f;
+	auto Ahead = [&](float Lead, float R) { FVector O = V * Lead; if (O.Size2D() > R * 0.5f) O = O.GetSafeNormal2D() * R * 0.5f; return Pl + O; };
+	const FVector PC = Ahead(2.5f, PedRadius), CC = Ahead(3.f, CarRadius);
+	if (FVector::Dist2D(PC, PedCentre) > 1500.f)
+	{
+		PedCentre = PC; LoopCand.Reset();
+		for (int32 i = 0; i < Loops.Num(); ++i)
+		{
+			const FLoop& L = Loops[i];
+			const FVector2D Q(FMath::Clamp<double>(PC.X, L.Min.X, L.Max.X), FMath::Clamp<double>(PC.Y, L.Min.Y, L.Max.Y));
+			if (FVector2D::Distance(Q, FVector2D(PC)) < PedRadius) LoopCand.Add(i);
+		}
+	}
+	if (FVector::Dist2D(CC, CarCentre) > 3000.f)
+	{
+		CarCentre = CC; LaneCand.Reset();
+		for (int32 i = 0; i < Lanes.Num(); ++i)
+		{
+			const FLane& L = Lanes[i];
+			if (!L.Out.Num() || L.Len < 1500.f) continue;
+			const FVector A(L.A, 0.f), B(L.A + L.D * L.Len, 0.f);
+			if (FMath::PointDistToSegment(FVector(CC.X, CC.Y, 0.f), A, B) < CarRadius) LaneCand.Add(i);
+		}
+	}
+}
+
 void ACityLife::SetGait(FPed& P, bool bRun)
 {
 	UAnimSequence* A = bRun ? RunM[P.Mesh] : WalkM[P.Mesh * 3 + P.Walk];
@@ -697,29 +763,36 @@ void ACityLife::SetGait(FPed& P, bool bRun)
 	P.Comp->PlayAnimation(A, true);
 	const bool bF = bFemale.IsValidIndex(P.Mesh) && bFemale[P.Mesh];
 	const float Clip = (bF ? GWalkSpeedF : GWalkSpeedM)[P.Walk] * 100.f;
-	P.Comp->SetPlayRate(bRun ? 1.f : P.BaseSpeed / Clip);
-	P.Speed = bRun ? (bF ? GRunSpeedF : GRunSpeedM) * 100.f : P.BaseSpeed;
+	P.Comp->SetPlayRate(bRun ? 1.12f : P.BaseSpeed / Clip);
+	P.Speed = bRun ? (bF ? GRunSpeedF : GRunSpeedM) * 112.f : P.BaseSpeed;
 }
 
 void ACityLife::PlacePed(FPed& P, const FVector& Around, bool bAnywhere)
 {
-	for (int32 Try = 0; Try < 60; ++Try)
+	if (!LoopCand.Num()) return;
+	const FVector Pl = PlayerLoc();
+	for (int32 Try = 0; Try < 30; ++Try)
 	{
-		const int32 Li = FMath::RandRange(0, Loops.Num() - 1);
+		const int32 Li = LoopCand[FMath::RandRange(0, LoopCand.Num() - 1)];
 		const FLoop& L = Loops[Li];
 		const float Per = 2.f * ((L.Max.X - L.Min.X) + (L.Max.Y - L.Min.Y));
 		const float U = FMath::FRand() * Per;
 		float Yaw;
 		const FVector Pos = LoopPos(L, U, 0.f, Yaw);
-		const float D = FVector::Dist2D(Pos, Around);
-		if (D > PedRadius || (!bAnywhere && (D < PedRadius * 0.5f || InView(Pos, PedRadius * 1.3f)))) continue;
-		P.Loop = Li; P.U = U; P.bCross = false; P.FleeT = 0.f;
+		const float DP = FVector::Dist2D(Pos, Pl);
+		if (FVector::Dist2D(Pos, Around) > PedRadius || DP > PedRadius * 1.4f) continue;
+		if (!bAnywhere && (DP < 1500.f || (DP < PedRadius * 1.15f && Seen(Pos, PedRadius * 1.4f)))) continue;
+		P.ReactIn = 0.f; P.Cooldown = 0.f;
+		P.Loop = Li; P.U = U; P.bCross = false; P.CheerT = 0.f;
 		P.Dir = FMath::RandBool() ? 1.f : -1.f;
 		P.Lat = FMath::FRandRange(-110.f, 110.f);
 		P.bIdle = FMath::FRand() < 0.18f;
-		const int32 Mi = FMath::RandRange(0, PeopleMeshes.Num() - 1);
-		P.Mesh = Mi;
-		P.Comp->SetSkeletalMesh(PeopleMeshes[Mi]);
+		if (!P.Comp->GetSkeletalMeshAsset())
+		{   // a body for good: swapping meshes on every respawn hitches the frame
+			P.Mesh = FMath::RandRange(0, PeopleMeshes.Num() - 1);
+			P.Comp->SetSkeletalMesh(PeopleMeshes[P.Mesh]);
+		}
+		const int32 Mi = P.Mesh;
 		P.Comp->SetWorldScale3D(FVector(FMath::FRandRange(0.93f, 1.07f)));   // height variety
 		if (P.bIdle)
 		{
@@ -752,27 +825,56 @@ void ACityLife::StepPeds(float Dt)
 	if (!Loops.Num() || !PeopleMeshes.Num()) return;
 	const FVector Player = PlayerLoc();
 	Crossers.Reset();
-	static float StartleR = -1.f;
-	if (StartleR < 0.f) { StartleR = 600.f; FParse::Value(FCommandLine::Get(), TEXT("StartleR="), StartleR); }   // -StartleR=<cm>: test override
+	static float FanR = -1.f;
+	if (FanR < 0.f) { FanR = 2500.f; FParse::Value(FCommandLine::Get(), TEXT("FanR="), FanR); }   // -FanR=<cm>: test override
 	for (FPed& P : Peds)
 	{
 		if (!P.Comp) continue;
 		const FLoop& L = Loops[P.Loop];
-		float Yaw;
+		float Yaw = 0.f;
 		FVector Pos = P.bCross ? FMath::Lerp(P.CrossA, P.CrossB, FMath::Clamp(P.CrossT / FMath::Max(FVector::Dist2D(P.CrossA, P.CrossB), 1.f), 0.f, 1.f))
 		                       : LoopPos(L, P.U, P.Lat, Yaw);
-		if (FVector::Dist2D(Pos, Player) > PedRadius * 1.2f && !InView(Pos, PedRadius * 1.3f)) { PlacePed(P, Player, false); continue; }
+		const float DP = FVector::Dist2D(Pos, Player);
+		if (const bool bSh = DP < 4000.f; P.Comp->CastShadow != bSh) P.Comp->SetCastShadow(bSh);   // shadows only near him
+		if ((DP > PedRadius * 1.4f || (DP > PedRadius * 1.15f && !Seen(Pos, PedRadius * 1.4f))) && PedBudget-- > 0) { PlacePed(P, PedCentre, false); continue; }
 
-		// Spider-Man close by at street level: startle and run off along the sidewalk, away from him
-		if (!P.bCross && P.FleeT <= 0.f && FVector::Dist2D(Pos, Player) < StartleR && FMath::Abs(Player.Z - Pos.Z) < 400.f)
+		// He's a hero: people near him (on the street, or as he swings past low overhead) stop, turn to him and wave,
+		// cheer or clap. The closest react first, about one in five just keeps walking, and each fan carries on after a
+		// few seconds (then won't react again for a while, so the street doesn't freeze around him).
+		const float Above = Player.Z - Pos.Z;
+		P.Cooldown -= Dt;
+		if (!P.bCross && P.CheerT <= 0.f && P.ReactIn <= 0.f && P.Cooldown <= 0.f && DP < FanR && Above > -300.f && Above < 1500.f)
 		{
-			float Y0; LoopPos(L, P.U, 0.f, Y0);
-			const FVector Tan = FRotator(0.f, Y0, 0.f).Vector();
-			P.Dir = FVector::DotProduct(Tan, Pos - Player) >= 0.f ? 1.f : -1.f;
-			P.FleeT = 2.5f; P.bIdle = false;
-			SetGait(P, true);
+			if (FMath::FRand() < 0.8f) P.ReactIn = FMath::Max(0.05f, DP / 2500.f + FMath::FRandRange(0.1f, 0.6f));
+			else P.Cooldown = 8.f;
 		}
-		if (P.FleeT > 0.f) { P.FleeT -= Dt; if (P.FleeT <= 0.f) { if (P.BaseSpeed <= 0.f) P.BaseSpeed = 130.f; SetGait(P, false); } }
+		if (P.ReactIn > 0.f && (P.ReactIn -= Dt) <= 0.f && !P.bCross && DP < FanR * 1.3f)
+		{
+			const float R = FMath::FRand();
+			const int32 K = R < 0.4f ? 0 : R < 0.6f ? 1 : R < 0.8f ? 2 : 3;   // wave, cheer, cheer, clap
+			UAnimSequence* A = CheerM.IsValidIndex(P.Mesh * 4 + K) ? CheerM[P.Mesh * 4 + K].Get() : nullptr;
+			if (A)
+			{
+				P.Comp->PlayAnimation(A, true);
+				P.Comp->SetPlayRate(1.f);
+				P.CheerT = FMath::Clamp(A->GetPlayLength() * (A->GetPlayLength() < 2.5f ? 2.f : 1.f), 3.f, 6.f);
+				P.CheerYaw = Yaw + (P.Dir < 0.f ? 180.f : 0.f);
+			}
+		}
+		if (P.CheerT > 0.f)
+		{   // stand and face him while cheering
+			const float Want = FMath::RadiansToDegrees(FMath::Atan2(Player.Y - Pos.Y, Player.X - Pos.X));
+			P.CheerYaw = FMath::FixedTurn(P.CheerYaw, Want, 300.f * Dt);
+			P.Comp->SetWorldLocationAndRotation(Pos, FRotator(0.f, P.CheerYaw + PedYaw, 0.f));
+			if ((P.CheerT -= Dt) <= 0.f)
+			{
+				P.Cooldown = FMath::FRandRange(12.f, 20.f);
+				P.bIdle = false;
+				if (P.BaseSpeed <= 0.f) P.BaseSpeed = 130.f;
+				SetGait(P, false);
+			}
+			continue;
+		}
 
 		if (P.bCross)
 		{   // on the crosswalk: straight across to the facing corner, then on round the next block
@@ -786,7 +888,7 @@ void ACityLife::StepPeds(float Dt)
 		}
 		const float U0 = P.U;
 		P.U += P.Speed * P.Dir * Dt;
-		if (P.Speed > 0.f && P.FleeT <= 0.f && Neigh.IsValidIndex(P.Loop * 4))
+		if (P.Speed > 0.f && Neigh.IsValidIndex(P.Loop * 4))
 		{   // passing a corner: about a third of walkers cross the street there
 			const float Per = 2.f * ((L.Max.X - L.Min.X) + (L.Max.Y - L.Min.Y));
 			for (int32 k = 0; k < 4; ++k)
@@ -802,6 +904,7 @@ void ACityLife::StepPeds(float Dt)
 				P.CrossA = LoopPos(L, Cu, P.Lat, Yd);
 				P.NextLoop = T.X; P.NextU = CornerU(Loops[T.X], T.Y);
 				P.CrossB = LoopPos(Loops[T.X], P.NextU, P.Lat, Yd);
+				if (!StreetClear(P.CrossA, P.CrossB)) continue;
 				P.CrossT = 0.f; P.bCross = true;
 				break;
 			}
@@ -817,6 +920,8 @@ void ACityLife::Tick(float DeltaTime)
 	if (!bReady) return;
 	const float Dt = FMath::Min(DeltaTime, 0.05f);
 	Time += Dt;
+	RefreshCandidates();
+	PedBudget = 12; CarBudget = 25;
 	StepCars(Dt);
 	StepPeds(Dt);
 	LogT += Dt;
@@ -839,11 +944,13 @@ void ACityLife::Tick(float DeltaTime)
 		int32 Moving = 0; float VSum = 0.f;
 		for (const FCar& C : Cars) if (C.Model >= 0) { VSum += C.V; if (C.V > 50.f) ++Moving; }
 		const FVector Pl = PlayerLoc();
-		int32 NearPeds = 0, Crossing = 0, Fleeing = 0;
-		for (const FPed& P : Peds) { Crossing += P.bCross; Fleeing += P.FleeT > 0.f; }
-		if (bDbg) UE_LOG(LogTemp, Display, TEXT("SB_LIFE peds crossing=%d fleeing=%d | camera inside a car %d of %d frames"), Crossing, Fleeing, CamInsideFrames, LoggedFrames);
+		int32 NearPeds = 0, Crossing = 0, Cheering = 0;
+		for (const FPed& P : Peds) { Crossing += P.bCross; Cheering += P.CheerT > 0.f; }
+		if (bDbg) UE_LOG(LogTemp, Display, TEXT("SB_LIFE peds crossing=%d cheering=%d | camera inside a car %d of %d frames"), Crossing, Cheering, CamInsideFrames, LoggedFrames);
 		for (const FPed& P : Peds) if (P.Comp && FVector::Dist2D(P.Comp->GetComponentLocation(), Pl) < 6000.f) ++NearPeds;
-		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d overlaps=%d meanV=%.1f m/s peds=%d (within 60 m: %d)"),
-			Time, Cars.Num(), Moving, Overlaps, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, Peds.Num(), NearPeds);
+		int32 NearCars = 0;
+		for (const FCar& C : Cars) if (C.Model >= 0 && FVector::Dist2D(C.Pos, Pl) < 10000.f) ++NearCars;
+		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d overlaps=%d meanV=%.1f m/s (within 100 m: %d) peds=%d (within 60 m: %d, cheering %d)"),
+			Time, Cars.Num(), Moving, Overlaps, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, NearCars, Peds.Num(), NearPeds, Cheering);
 	}
 }
