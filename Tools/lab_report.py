@@ -167,6 +167,11 @@ ul{margin:6px 0 10px}</style>
 Crowd clip speeds measured from the feet: %s</p>%s%s%s''' % (
     yaw_norm, ', '.join('%s %.2f m/s' % kv for kv in sorted(report['crowd_speed_measured'].items())),
     section('people', 'People'), section('vehicles', 'Vehicles'), section('props', 'Props'))
-open(os.path.join(REP, 'index.html'), 'w', encoding='utf-8').write(html)
+open(os.path.join(REP, 'plain.html'), 'w', encoding='utf-8').write(html)
+# the review page (Tools/lab_page.html + this run's verdicts as JSON)
+page_data = {c: [dict(name=n, **{k: v for k, v in r.items() if k != 'pass'}, **{'pass': r['pass']}) for n, r in report[c].items()]
+             for c in ('people', 'vehicles', 'props')}
+tpl = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lab_page.html'), encoding='utf-8').read()
+open(os.path.join(REP, 'index.html'), 'w', encoding='utf-8').write(tpl.replace('__DATA__', json.dumps(page_data).replace('</', '<\\/')))
 tot = {c: (sum(1 for r in report[c].values() if r['pass']), len(report[c])) for c in ('people', 'vehicles', 'props')}
 print('report:', tot, '->', os.path.join(REP, 'index.html'))
