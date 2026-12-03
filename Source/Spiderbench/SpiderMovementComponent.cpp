@@ -238,10 +238,10 @@ bool USpiderMovementComponent::TryStartWall(const FHitResult& WallHit, bool bRun
 	{   // PS5-style: a fast contact from the air is a short wall run that keeps the momentum, then launches him off
 		const FVector RightW = FVector::CrossProduct(FVector::UpVector, Wall.Normal).GetSafeNormal();
 		const FVector V = Velocity / M;
-		Wall.bAuto = bRun && IsFalling() && V.Size() > 7.f && !bPushingIntoWall;
+		Wall.bAuto = true;   // every contact: run along / up it, then launch off (no cling, no crawl)
 		Wall.Carry = FMath::Clamp(V | RightW, -22.f, 22.f);
 		Wall.T = 0.f;
-		if (Wall.bAuto) Wall.RunV = FMath::Clamp(V.Z, 4.f, 9.f);
+		Wall.RunV = FMath::Clamp(V.Z, 6.f, 9.f);
 	}
 
 	const float CapR = CharacterOwner ? CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius() / M : 0.4f;
@@ -304,11 +304,14 @@ bool USpiderMovementComponent::StepWall(float H)
 			return false;
 		}
 		const float Up = FMath::Lerp(Wall.RunV, 2.f, K);
+		// parallel to the face (a step into it would make the sweep stop dead); a ledge / sill in the way, or the wall
+		// ending beside him, ends the run with the launch on the next step
 		FHitResult Run;
-		SweepTo(UpdatedComponent->GetComponentLocation() + (Right * Wall.Carry + FVector(0.f, 0.f, Up)) * M * H - N * 0.3f * H * M, Run);
+		const FVector Step = (Right * Wall.Carry + FVector(0.f, 0.f, Up)) * M * H;
+		const bool bFree = SweepTo(UpdatedComponent->GetComponentLocation() + Step, Run);
 		Velocity = (Right * Wall.Carry + FVector(0.f, 0.f, Up)) * M;
 		FHitResult Still;
-		if (!RayM(PosM(), -N, 1.6f, Still)) { Wall.T = 1.f; }   // ran off the end of the wall: launch next step
+		if (!bFree || !RayM(PosM(), -N, 1.6f, Still)) Wall.T = 1.f;
 		return true;
 	}
 
@@ -950,7 +953,7 @@ bool USpiderMovementComponent::FindAnchor(const FVector& P, const FVector& Fwd, 
 			return true;
 		}
 	}
-	if (HAbove > 3.f) return ConeRays(P, Want, OutCm);
+	if (HAbove > 3.f && !bHigh) return ConeRays(P, Want, OutCm);   // high up with nothing in the band: dive, don't grab the skyline
 	return false;
 }
 
@@ -1079,6 +1082,20 @@ void USpiderMovementComponent::ReleaseSwing(bool bJump)
 		bJumpRelHold = true;
 	}
 	V.X += Hv.X * REL_NOTRICK; V.Y += Hv.Y * REL_NOTRICK;
+	if (!bJump)
+	{   // altitude governor (PS5 feel: chains stay in the street canyon): above ~22 m over the street the release pop is
+		// capped progressively and half the lift it would have added goes into forward speed instead
+		const float StreetZ = GroundZ > -999.f ? GroundZ : PosM().Z - GetHeightAboveFloorM();
+		const float Hgt = PosM().Z - StreetZ;
+		const float K = FMath::Clamp((Hgt - 22.f) / 18.f, 0.f, 1.f);
+		if (K > 0.f && V.Z > 2.f)
+		{
+			const float Cap = FMath::Lerp(V.Z, 2.f, K);
+			const float Lost = V.Z - Cap;
+			V.Z = Cap;
+			V.X += Hv.X * Lost * 0.5f; V.Y += Hv.Y * Lost * 0.5f;
+		}
+	}
 	const float Hs = V.Size2D(), Hl = FMath::Max(VMaxC(), Sp);
 	if (Hs > Hl) { V.X *= Hl / Hs; V.Y *= Hl / Hs; }
 	Velocity = V * M;

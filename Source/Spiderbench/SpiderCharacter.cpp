@@ -712,9 +712,12 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 		FVector Head = V - N * (V | N);
 		if (W.bAuto && bTraversal)
 		{   // the PS5 wall run: upright, facing along the wall; the WallRun_Left / _Right clip carries the lean onto it
-			FVector Along = FVector(Head.X, Head.Y, 0.f);
-			if (Along.SizeSquared() < 1.f) Along = FVector::CrossProduct(FVector::UpVector, N) * (W.Carry >= 0.f ? 1.f : -1.f);
-			Target = FRotationMatrix::MakeFromXZ(Along.GetSafeNormal(), FVector::UpVector).ToQuat();
+			// the traversal project's wall-run clips are authored with the capsule facing the wall: the clip turns the body
+			// and the body leans out 40 deg (head away from the wall, feet planted on it), like the PS5 wall run
+			const FVector In = -N.GetSafeNormal2D();
+			const float Lean = FMath::DegreesToRadians(40.f);
+			Target = FRotationMatrix::MakeFromXZ(In * FMath::Cos(Lean) + FVector::UpVector * FMath::Sin(Lean),
+				FVector::UpVector * FMath::Cos(Lean) - In * FMath::Sin(Lean)).ToQuat();
 			WallRunTarget = 0.f;
 		}
 		else if ((bTraversal || (W.bFast && V.Size() / M > 6.f)) && !Head.IsNearlyZero())
