@@ -24,6 +24,18 @@ namespace
 		{TEXT("sedan"), 0.08f, false}, {TEXT("sedan2"), 0.08f, false}, {TEXT("hatch"), 0.06f, false}, {TEXT("suv"), 0.08f, false},
 		{TEXT("cross"), 0.08f, false}, {TEXT("suv2"), 0.11f, false}, {TEXT("pickup"), 0.07f, false},
 	};
+	// wheels per model (cm): front axle x, rear axle x, radius (= centre height), measured from the tyre geometry
+	FVector WheelFor(const FString& M)
+	{
+		static const TMap<FString, FVector> W = {
+			{TEXT("bus"), FVector(368.8f, -292.8f, 59.3f)}, {TEXT("cross"), FVector(138.f, -128.f, 35.f)}, {TEXT("hatch"), FVector(127.f, -136.f, 31.5f)},
+			{TEXT("pickup"), FVector(195.f, -173.f, 40.f)}, {TEXT("sedan"), FVector(147.5f, -134.5f, 33.f)}, {TEXT("sedan2"), FVector(147.f, -131.f, 33.5f)},
+			{TEXT("suv"), FVector(150.f, -137.f, 37.f)}, {TEXT("suv2"), FVector(162.5f, -132.5f, 40.f)}, {TEXT("taxi"), FVector(171.5f, -119.5f, 34.5f)},
+			{TEXT("taxi_gr"), FVector(148.f, -134.f, 33.f)}, {TEXT("taxi_hy"), FVector(137.f, -133.f, 32.f)}, {TEXT("taxi_mv"), FVector(159.f, -144.f, 35.f)},
+			{TEXT("tour"), FVector(341.5f, -310.f, 55.9f)}, {TEXT("truck"), FVector(241.5f, -259.f, 47.f)}, {TEXT("van"), FVector(207.f, -168.f, 36.f)}};
+		const FVector* F = W.Find(M);
+		return F ? *F : FVector::ZeroVector;
+	}
 	FLinearColor Lin(uint32 C) { return FLinearColor(FColor((C >> 16) & 255, (C >> 8) & 255, C & 255)); }
 	FLinearColor PaintFor(const FString& Model)
 	{
@@ -86,6 +98,7 @@ bool ACityLife::LoadNetwork()
 		L.Y1 = O->GetNumberField(TEXT("y1")) * 100.f;
 		L.Stop = O->GetNumberField(TEXT("stop")) * 100.f;
 		L.Sig = (uint8)O->GetIntegerField(TEXT("sig"));
+		O->TryGetNumberField(TEXT("node"), L.Node);
 		const FString Kind = O->GetStringField(TEXT("kind"));
 		L.bBig = Kind == TEXT("av") || Kind == TEXT("ws") || Kind.StartsWith(TEXT("dg")) || Kind == TEXT("br");
 		for (const TSharedPtr<FJsonValue>& CV : O->GetArrayField(TEXT("out")))
@@ -93,6 +106,7 @@ bool ACityLife::LoadNetwork()
 			const TSharedPtr<FJsonObject> CO = CV->AsObject();
 			FConn C;
 			C.To = CO->GetIntegerField(TEXT("to"));
+			FString T; if (CO->TryGetStringField(TEXT("turn"), T) && T.Len()) C.Turn = T[0];
 			const TArray<TSharedPtr<FJsonValue>>& P = CO->GetArrayField(TEXT("p"));
 			for (int32 i = 0; i + 2 < P.Num(); i += 3)
 			{
@@ -162,13 +176,17 @@ void ACityLife::SetupVehicles()
 		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, FName(*FString::Printf(TEXT("Veh_%s"), Def.Name)));
 		C->SetStaticMesh(SM);
 		C->SetMobility(EComponentMobility::Movable);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->NumCustomDataFloats = 3;
+		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);   // he can land on the roofs (box collision per model)
+		C->SetCollisionObjectType(ECC_WorldDynamic);
+		C->SetCollisionResponseToAllChannels(ECR_Ignore);
+		C->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		C->NumCustomDataFloats = 7;   // paint rgb, wheel spin angle, front / rear axle x, wheel radius
 		C->SetCullDistances(0, 45000);
 		C->SetupAttachment(Root);
 		C->RegisterComponent();
 		Models.Add(C);
 		ModelHalfLen.Add(SM->GetBounds().BoxExtent.X / 100.f);
+		ModelWheel.Add(WheelFor(Def.Name));
 		ModelBig.Add(Def.bBigOnly);
 		WSum += Def.W;
 		ModelWeight.Add(WSum);
@@ -203,7 +221,8 @@ void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 			C.Model = M;
 			C.Inst = Models[M]->AddInstance(FTransform(Pos), true);
 			const FLinearColor Paint = PaintFor(Models[M]->GetStaticMesh()->GetName());
-			Models[M]->SetCustomData(C.Inst, {Paint.R, Paint.G, Paint.B});
+			const FVector Wh = ModelWheel[M];
+			Models[M]->SetCustomData(C.Inst, {Paint.R, Paint.G, Paint.B, 0.f, (float)Wh.X, (float)Wh.Y, (float)Wh.Z});
 			C.HalfLen = ModelHalfLen[M];
 		}
 		C.Lane = Li; C.Conn = -1; C.S = S;
@@ -258,6 +277,19 @@ void ACityLife::StepCars(float Dt)
 		for (int32 j : *B) if (j != Self && Cars[j].S > Above && Cars[j].S < OutS) { OutS = Cars[j].S; OutV = Cars[j].V; OutH = Cars[j].HalfLen * 100.f; bAny = true; }
 		return bAny;
 	};
+	// who is inside each intersection right now (driving one of its turn connectors)
+	TMap<int32, TArray<int32>> InNode;
+	for (int32 i = 0; i < Cars.Num(); ++i) if (Cars[i].Model >= 0 && Cars[i].Conn >= 0) InNode.FindOrAdd(Lanes[Cars[i].Lane].Node).Add(i);
+	auto Conflicts = [&](int32 LaneA, TCHAR TurnA, int32 j)
+	{   // crossing directions always conflict; opposite directions conflict when one of them turns across (left / U)
+		const FCar& B = Cars[j];
+		if (B.Conn < 0 || !Lanes[B.Lane].Out.IsValidIndex(B.Conn)) return false;   // left the junction earlier this frame
+		const float Dot = FVector2D::DotProduct(Lanes[LaneA].D, Lanes[B.Lane].D);
+		if (Dot > 0.7f) return false;
+		const TCHAR TurnB = Lanes[B.Lane].Out[B.Conn].Turn;
+		if (Dot < -0.7f) return (TurnA == 'L' || TurnA == 'U') != (TurnB == 'L' || TurnB == 'U');
+		return true;
+	};
 	const FVector Player = PlayerLoc();
 	const float AMax = 160.f, BComf = 250.f, S0 = 250.f, THead = 1.3f;
 	for (int32 i = 0; i < Cars.Num(); ++i)
@@ -282,6 +314,23 @@ void ACityLife::StepCars(float Dt)
 				const int32 Li = Light(L.Sig);
 				const float ToStop = L.Stop - C.S - H;
 				if (Li == 0 || (Li == 1 && ToStop > C.V * C.V / (2.f * 400.f))) if (ToStop < Gap) { Gap = ToStop; VL = 0.f; }
+			}
+			if (C.Next >= 0)
+			{   // the intersection ahead: wait (at the stop line, or the box edge once past it) while a conflicting car is in
+				// it, or while there is no room to clear it on the far side (don't block the box)
+				const float ToEnd = L.Len - C.S - H;
+				if (ToEnd < FMath::Max(900.f, C.V * C.V / (2.f * 400.f) + 400.f))
+				{
+					bool bWait = false;
+					if (const TArray<int32>* Occ = InNode.Find(L.Node))
+						for (int32 j : *Occ) if (Conflicts(C.Lane, L.Out[C.Next].Turn, j)) { bWait = true; break; }
+					if (!bWait && Nearest(L.Out[C.Next].To, -1, -1.f, i, LS, LV, LH) && LS - LH < 2.f * H + 300.f && LV < 150.f) bWait = true;
+					if (bWait)
+					{
+						const float Hold = C.S < L.Stop ? L.Stop - C.S - H : ToEnd;
+						if (Hold < Gap) { Gap = FMath::Max(Hold, 0.f); VL = 0.f; }
+					}
+				}
 			}
 		}
 		else
@@ -327,6 +376,11 @@ void ACityLife::StepCars(float Dt)
 		}
 		else C.Pos = ConnPos(Lanes[C.Lane].Out[C.Conn], C.S, C.Yaw);
 		Models[C.Model]->UpdateInstanceTransform(C.Inst, FTransform(FRotator(0.f, C.Yaw, 0.f), C.Pos), true, false, true);
+		if (ModelWheel[C.Model].Z > 0.f && C.V > 1.f)
+		{   // wheels roll with the distance driven
+			C.Spin = FMath::Fmod(C.Spin + C.V * Dt / ModelWheel[C.Model].Z, 2.f * PI);
+			Models[C.Model]->SetCustomDataValue(C.Inst, 3, C.Spin, false);
+		}
 	}
 	for (UInstancedStaticMeshComponent* M : Models) M->MarkRenderStateDirty();
 }
@@ -502,12 +556,24 @@ void ACityLife::Tick(float DeltaTime)
 	if (LogT > 5.f)
 	{
 		LogT = 0.f;
+		int32 RoofHits = 0, RoofTests = 0;   // collision check: a pawn-channel trace dropped onto car roofs
+		for (int32 k = 0; k < Cars.Num() && RoofTests < 20; ++k)
+		{
+			if (Cars[k].Model < 0) continue;
+			++RoofTests;
+			FHitResult H;
+			if (GetWorld()->LineTraceSingleByChannel(H, Cars[k].Pos + FVector(0, 0, 500.f), Cars[k].Pos, ECC_Pawn) && H.GetComponent() && H.GetComponent()->IsA<UInstancedStaticMeshComponent>()) ++RoofHits;
+		}
+		UE_LOG(LogTemp, Display, TEXT("SB_LIFE roof collision %d/%d"), RoofHits, RoofTests);
+		int32 Overlaps = 0;   // pairs of cars closer than 2.2 m (drove into / through each other)
+		for (int32 a = 0; a < Cars.Num(); ++a) for (int32 b = a + 1; b < Cars.Num(); ++b)
+			if (Cars[a].Model >= 0 && Cars[b].Model >= 0 && FVector::DistSquared(Cars[a].Pos, Cars[b].Pos) < 220.f * 220.f) ++Overlaps;
 		int32 Moving = 0; float VSum = 0.f;
 		for (const FCar& C : Cars) if (C.Model >= 0) { VSum += C.V; if (C.V > 50.f) ++Moving; }
 		const FVector Pl = PlayerLoc();
 		int32 NearPeds = 0;
 		for (const FPed& P : Peds) if (P.Comp && FVector::Dist2D(P.Comp->GetComponentLocation(), Pl) < 6000.f) ++NearPeds;
-		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d meanV=%.1f m/s peds=%d (within 60 m: %d)"),
-			Time, Cars.Num(), Moving, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, Peds.Num(), NearPeds);
+		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d overlaps=%d meanV=%.1f m/s peds=%d (within 60 m: %d)"),
+			Time, Cars.Num(), Moving, Overlaps, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, Peds.Num(), NearPeds);
 	}
 }

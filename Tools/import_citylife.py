@@ -136,6 +136,26 @@ def vehicle_material(tex):
     mel.connect_material_property(r, '', unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(m, '', unreal.MaterialProperty.MP_METALLIC)
     mel.connect_material_property(em, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # spinning wheels: vertices within the wheel radius of an axle (outer sides only) turn about it by the instance's
+    # spin angle; custom data 3 = angle (rad), 4 / 5 = front / rear axle x (cm), 6 = wheel radius (cm, = centre height)
+    lp = mel.create_material_expression(mat, unreal.MaterialExpressionLocalPosition, -900, 800)
+    cd = []
+    for k in range(3, 7):
+        e = mel.create_material_expression(mat, unreal.MaterialExpressionPerInstanceCustomData, -900, 860 + 50 * k)
+        e.set_editor_property('data_index', k)
+        cd.append(e)
+    spin = custom(mat, 'float3 p = LP; float ax = p.x > 0 ? AxF : AxR; float2 d = float2(p.x - ax, p.z - R);\n'
+                       'if (R <= 0 || abs(p.y) < 55 || length(d) > R * 1.02) return float3(0, 0, 0);\n'
+                       'float s = sin(-Ang), c = cos(-Ang); float2 r = float2(d.x * c - d.y * s, d.x * s + d.y * c);\n'
+                       'return float3(r.x - d.x, 0, r.y - d.y);', C3, ['LP', 'Ang', 'AxF', 'AxR', 'R'], -400, 850)
+    mel.connect_material_expressions(lp, '', spin, 'LP')
+    for e, n in zip(cd, ['Ang', 'AxF', 'AxR', 'R']):
+        mel.connect_material_expressions(e, '', spin, n)
+    tw = mel.create_material_expression(mat, unreal.MaterialExpressionTransform, -150, 850)
+    tw.set_editor_property('transform_source_type', unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
+    tw.set_editor_property('transform_type', unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    mel.connect_material_expressions(spin, '', tw, '')
+    mel.connect_material_property(tw, '', unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     return mat
@@ -256,6 +276,15 @@ def people():
         eal.delete_directory(PPL + '/Anims')
 
 
-vehicles()
-people()
-log('done')
+if __name__ == '__main__' and os.environ.get('SB_VEH_MAT_ONLY') == '1':
+    # rebuild M_Vehicle only (in place) and re-point the vehicle meshes at it
+    tex = unreal.load_asset(VEH + '/T_VehicleAtlas') or [a for a in reg.get_assets_by_path(VEH, recursive=True) if a.asset_class_path.asset_name == 'Texture2D'][0].get_asset()
+    m = vehicle_material(tex)
+    for a in reg.get_assets_by_path(VEH, recursive=True):
+        if a.asset_class_path.asset_name == 'StaticMesh':
+            sm = a.get_asset(); sm.set_material(0, m); eal.save_loaded_asset(sm)
+    log('vehicle material rebuilt')
+elif __name__ == '__main__':
+    vehicles()
+    people()
+    log('done')

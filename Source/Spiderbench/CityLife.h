@@ -35,10 +35,11 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
-	struct FConn { int32 To = -1; TArray<FVector> P; TArray<float> Cum; float Len = 0.f; };
+	struct FConn { int32 To = -1; TArray<FVector> P; TArray<float> Cum; float Len = 0.f; TCHAR Turn = 'S'; };
 	struct FLane
 	{
 		FVector2D A, D; float Len = 0.f, Y0 = 0.f, Y1 = 0.f, Stop = 0.f;
+		int32 Node = -1;   // the intersection this lane ends at
 		uint8 Sig = 0;   // 0 none, 1 grid avenue, 2 grid street, 3 map avenue, 4 map street
 		bool bBig = false;   // avenue / wide street: buses and trucks allowed
 		TArray<FConn> Out;
@@ -46,7 +47,7 @@ private:
 	struct FCar
 	{
 		int32 Lane = 0, Conn = -1, Next = -1;   // Conn >= 0: driving the turn connector Lane.Out[Conn]
-		float S = 0.f, V = 0.f, V0 = 12.f, HalfLen = 2.5f;
+		float S = 0.f, V = 0.f, V0 = 12.f, HalfLen = 2.5f, Spin = 0.f;
 		int32 Model = 0, Inst = 0;
 		FVector Pos = FVector::ZeroVector; float Yaw = 0.f;
 	};
@@ -86,6 +87,7 @@ private:
 	TArray<FPed> Peds;
 	TArray<bool> bFemale;          // per PeopleMeshes entry
 	TArray<float> ModelHalfLen;
+	TArray<FVector> ModelWheel;   // front axle x, rear axle x, wheel radius (cm; measured from vehicles.glb)
 	TArray<bool> ModelBig;
 	TArray<float> ModelWeight;
 	float GroundZ = 0.f;           // road surface height offset (cm) found by tracing the asphalt
