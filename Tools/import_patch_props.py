@@ -1,5 +1,5 @@
-# Realistic street props from Patch's asset library (Poly Haven scans, CC0; Import/patch_props/credits.json has the
-# credit lines) -> /Game/CityLife/PropsHQ/<name>/, one folder per prop with its own PBR materials and textures.
+# Realistic street props: Patch asset library scans (Poly Haven, CC0; Import/patch_props/credits.json has the credit
+# lines) and the *HQ models built in Patch cloud Blender by Tools/blender/street_props.py, -> /Game/CityLife/PropsHQ/<name>/, one folder per prop with its own PBR materials and textures.
 # Pivots are bottom centre (Patch prepared them), metres -> cm by Interchange. glTF +Z (the model's front) lands on UE +Y,
 # the same axis the browser props use for "toward the roadway", so StreetProps places both kinds with one yaw rule.
 # Multi-part files (open lid beside the trash can, modular kits) keep one static mesh per node so the placer can pick.
@@ -26,11 +26,13 @@ def setp(obj, name, val):
         log('  (no property %s: %s)' % (name, e))
 
 
-def pipe():
+GLASS = {'busShelterHQ', 'newsboxesHQ'}   # translucent glass: Nanite doesn't draw it, keep these regular meshes
+
+
+def pipe(nanite=True):
     p = unreal.InterchangeGenericAssetsPipeline()
     mp = p.get_editor_property('mesh_pipeline')
-    setp(mp, 'build_nanite', True)
-    setp(mp, 'combine_static_meshes', False)
+    setp(mp, 'build_nanite', nanite)
     setp(mp, 'generate_lightmap_u_vs', False)
     setp(mp, 'collision', False)
     return p
@@ -49,7 +51,7 @@ for f in sorted(os.listdir(SRC)):
         t.automated = True
         t.save = False
         t.replace_existing = True
-        t.set_editor_property('options', pipe())
+        t.set_editor_property('options', pipe(name not in GLASS))
         at.import_asset_tasks([t])
     meshes = []
     for a in reg.get_assets_by_path(dest, recursive=True):

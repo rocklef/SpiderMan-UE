@@ -25,3 +25,7 @@ In /Game/CityLife/PropsHQ, placed by StreetProps.
 - "Plastic Crate 01" by PierreB3D (Poly Haven, https://polyhaven.com/a/plastic_crate_01), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: packed the 1K glTF into one GLB, pivot moved to the bottom centre, credit added to the file, simplified LODs added.
 - "Barrel_01" by Jorge Camacho (Poly Haven, https://polyhaven.com/a/Barrel_01), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: packed the 1K glTF into one GLB, pivot moved to the bottom centre, credit added to the file.
 - "Propane Tank" by Slinc (Poly Haven, https://polyhaven.com/a/propane_tank), licensed CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Changed by Patch: packed the 1K glTF into one GLB, pivot moved to the bottom centre, credit added to the file, simplified LODs added.
+
+## Street props modelled for Spiderbench
+
+Traffic masts and posts, USPS mailbox, Muni-Meter, newsboxes, newsstand, bus shelter and stop sign, bike rack, hot-dog cart, LinkNYC-style kiosk, Con Ed steam stack, tree-pit guard, blade signs and doorman canopies: modelled for this project in Patch cloud Blender (Tools/blender/street_props.py).

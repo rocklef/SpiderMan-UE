@@ -78,19 +78,29 @@ namespace
 			U.YawAdd = 180.f; U.Local = FVector2D(-160.f, -90.f);
 			Out.Add(U);
 		}
-		// --- the browser's own models, until scanned / modelled replacements exist ---
+		// --- modelled in Patch cloud Blender (Tools/blender/street_props.py), same footprint as the browser models ---
+		auto B = [](const TCHAR* N) { return One(HQ(N, N)); };
+		Out.Add(R(TEXT("lamp"), { One(Old(TEXT("lamppost"))) }, 460.f));   // (browser model until a lamp is modelled)
+		Out.Add(R(TEXT("mast"), { B(TEXT("trafficMastHQ")) }, 560.f));
+		Out.Add(R(TEXT("post"), { B(TEXT("trafficPostHQ")) }, 320.f));
+		Out.Add(R(TEXT("news"), { B(TEXT("newsstandHQ")) }, 380.f));
+		Out.Add(R(TEXT("cart"), { B(TEXT("hotdogCartHQ")) }, 360.f));
+		Out.Add(R(TEXT("mailbox"), { B(TEXT("mailboxHQ")) }, 240.f));
+		Out.Add(R(TEXT("kiosk"), { B(TEXT("linkKioskHQ")) }, 300.f));
+		Out.Add(R(TEXT("busstop"), { B(TEXT("busStopSignHQ")) }, 250.f, false));
+		Out.Add(R(TEXT("pit"), { B(TEXT("treePitHQ")) }, 330.f, false));
+		Out.Add(R(TEXT("pit2"), { B(TEXT("treePitHQ")) }, 260.f, false));
+		Out.Add(R(TEXT("meter"), { B(TEXT("meterHQ")) }, 200.f, false));
+		Out.Add(R(TEXT("newsbox"), { B(TEXT("newsboxesHQ")) }, 280.f, false));
+		Out.Add(R(TEXT("shelter"), { B(TEXT("busShelterHQ")) }, 260.f));
+		Out.Add(R(TEXT("bikerack"), { B(TEXT("bikeRackHQ")) }, 200.f, false));
+		Out.Add(R(TEXT("stack"), { B(TEXT("steamStackHQ")) }, 420.f));
+		Out.Add(R(TEXT("doorman"), { B(TEXT("doormanCanopyHQ0")), B(TEXT("doormanCanopyHQ1")), B(TEXT("doormanCanopyHQ2")) }, 300.f));
+		Out.Add(R(TEXT("blade"), { B(TEXT("bladeSignHQ0")), B(TEXT("bladeSignHQ1")), B(TEXT("bladeSignHQ2")) }, 300.f, false));
+		// --- the browser's own models (scaffold sheds, Blender-built browser props) ---
 		struct FO { const TCHAR* Pool; FString Mesh; float Cull; bool bShadow; };
 		const FO Olds[] = {
-			{TEXT("lamp"), Old(TEXT("lamppost")), 460.f, true}, {TEXT("mast"), Old(TEXT("trafficMast")), 560.f, true},
-			{TEXT("post"), Old(TEXT("trafficPost")), 320.f, true}, {TEXT("news"), Old(TEXT("newsstand")), 380.f, true},
-			{TEXT("cart"), Old(TEXT("hotdogCart")), 360.f, true}, {TEXT("mailbox"), Old(TEXT("mailbox")), 240.f, false},
-			{TEXT("kiosk"), Old(TEXT("linkKiosk")), 300.f, true}, {TEXT("busstop"), Old(TEXT("busStopSign")), 250.f, false},
-			{TEXT("pit"), Old(TEXT("treePit")), 330.f, false}, {TEXT("pit2"), Old(TEXT("treePit")), 260.f, false},
 			{TEXT("shedtop"), Old(TEXT("shedTop")), 420.f, false}, {TEXT("shedsign"), Old(TEXT("shedSign")), 260.f, false},
-			{TEXT("meter"), Old(TEXT("meter")), 200.f, false}, {TEXT("newsbox"), Old(TEXT("newsboxes")), 280.f, false},
-			{TEXT("shelter"), Old(TEXT("busShelter")), 260.f, true}, {TEXT("bikerack"), Old(TEXT("bikeRack")), 200.f, false},
-			{TEXT("stack"), Old(TEXT("steamStack")), 420.f, true}, {TEXT("doorman"), Old(TEXT("doormanCanopy")), 300.f, true},
-			{TEXT("blade"), Old(TEXT("bladeSign")), 300.f, false},
 			{TEXT("subway"), OldB(TEXT("subway")), 240.f, true}, {TEXT("subwaypit"), OldB(TEXT("subwaypit")), 160.f, false},
 			{TEXT("dock"), OldB(TEXT("dock")), 140.f, false}, {TEXT("bike"), OldB(TEXT("bike")), 150.f, true},
 			{TEXT("bikekiosk"), OldB(TEXT("bikekiosk")), 180.f, true}, {TEXT("shed"), OldB(TEXT("shed")), 420.f, true},
