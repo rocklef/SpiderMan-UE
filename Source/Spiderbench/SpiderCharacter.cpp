@@ -853,17 +853,17 @@ void ASpiderCharacter::UpdateCamera(float DeltaTime)
 	if (SM->IsSwinging())
 	{
 		const FSpiderSwing& S = SM->GetSwing();
-		if (PrevPhase < 0.f && S.Phase >= 0.f && S.TautT > 0.1f) FovKick += 2.f + 3.f * K;
+		if (PrevPhase < 0.f && S.Phase >= 0.f && S.TautT > 0.1f) FovKick += 1.f + 1.5f * K;
 		PrevPhase = S.Phase;
 	}
 	else
 	{
-		if (bWasSwinging) FovKick += 2.f + 3.f * K;
+		if (bWasSwinging) FovKick += 1.f + 1.5f * K;
 		PrevPhase = 0.f;
 	}
-	FovKick = FMath::Min(FovKick * FMath::Exp(-2.5f * DeltaTime), 6.f);
-	FollowCamera->SetFieldOfView(FMath::Lerp(FollowCamera->FieldOfView, 70.f + 12.f * K + FovKick, 1.f - FMath::Exp(-4.f * DeltaTime)));
-	CameraBoom->TargetArmLength = FMath::Lerp(CameraBoom->TargetArmLength, SM->IsMovingOnGround() ? 360.f : 340.f + 70.f * K, 1.f - FMath::Exp(-2.f * DeltaTime));
+	FovKick = FMath::Min(FovKick * FMath::Exp(-2.5f * DeltaTime), 3.f);
+	FollowCamera->SetFieldOfView(FMath::Lerp(FollowCamera->FieldOfView, 70.f + 5.f * K + FovKick   /* toned down: at 94 deg he read ~40% smaller */, 1.f - FMath::Exp(-4.f * DeltaTime)));
+	CameraBoom->TargetArmLength = FMath::Lerp(CameraBoom->TargetArmLength, SM->IsMovingOnGround() ? 360.f : 330.f + 25.f * K, 1.f - FMath::Exp(-2.f * DeltaTime));
 	// airborne the camera rides above him, looking down into the arc instead of up from the street
 	const float Lift = SM->IsMovingOnGround() ? 45.f : 35.f + 15.f * K;
 	// swinging: the camera sits off the shoulder away from the web hand, so the arc and the web both read
