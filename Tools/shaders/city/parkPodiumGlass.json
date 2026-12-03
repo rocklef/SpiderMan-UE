@@ -1,0 +1,26 @@
+{
+ "cat": "parkPodiumGlass",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.011612245176281512,
+   0.012286488353353374,
+   0.011612245176281512
+  ],
+  "opacity": 1,
+  "roughness": 0.1,
+  "metalness": 0.85,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

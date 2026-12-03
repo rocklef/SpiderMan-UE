@@ -1,0 +1,26 @@
+{
+ "cat": "park-met-fountains",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.7912979403281551,
+   0.8387990117372213,
+   0.8713671191959567
+  ],
+  "opacity": 0.5,
+  "roughness": 0.35,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": true,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

@@ -1,0 +1,40 @@
+{
+ "cat": "tsCrossWear",
+ "textures": {
+  "map": {
+   "tex": "u_df645af4",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.10946171076915331,
+   0.10461648408208657,
+   0.09530746662221588
+  ],
+  "opacity": 1,
+  "roughness": 0.93,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": true,
+  "alphaTest": 0,
+  "map": {
+   "tex": "u_df645af4",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "ok": true
+}

@@ -1,0 +1,83 @@
+{
+ "cat": "seawall+parkwall",
+ "textures": {
+  "tWallC": {
+   "tex": "u_695718e0",
+   "array": true,
+   "layers": 16,
+   "srgb": true,
+   "repeat": true
+  },
+  "tWallN": {
+   "tex": "u_58af7027",
+   "array": true,
+   "layers": 16,
+   "srgb": false,
+   "repeat": true
+  },
+  "tWallH": {
+   "tex": "u_72b027bd",
+   "array": true,
+   "layers": 17,
+   "srgb": false,
+   "repeat": true
+  },
+  "tDetail": {
+   "tex": "u_3ffe04e3",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  },
+  "tInterior": {
+   "tex": "u_1f5c2ef0",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  },
+  "tSigns": {
+   "tex": "u_eaec5752",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  },
+  "tNoise": {
+   "tex": "u_0e0b0f51",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  },
+  "tGM": {
+   "tex": "u_074e245c",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": false
+  }
+ },
+ "channels": 6,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 0.8,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

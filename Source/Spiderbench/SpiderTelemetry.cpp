@@ -1,0 +1,91 @@
+#include "SpiderTelemetry.h"
+#include "SpiderMovementComponent.h"
+#include "SpiderBones.h"
+#include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+
+const TCHAR* FSpiderTelemetry::ModeName(const ACharacter* Ch, const USpiderMovementComponent* SM)
+{
+	return SM->IsSwinging() ? TEXT("swing") : SM->IsZipping() ? TEXT("zip") : SM->IsOnWall() ? TEXT("wall")
+		: SM->IsPerched() ? TEXT("perch") : SM->IsFalling() ? TEXT("air") : TEXT("ground");
+}
+
+void FSpiderTelemetry::Tick(ACharacter* Ch, const USpiderMovementComponent* SM, float Dt)
+{
+	if (!Ch || !SM || Dt <= 0.f) return;
+	T += Dt;
+	const TCHAR* Mode = ModeName(Ch, SM);
+	ModeT.FindOrAdd(Mode) += Dt;
+	const FVector P = Ch->GetActorLocation() / 100.f;
+
+	if (T > 5.0)
+	{
+		FpsT += Dt; FpsFrames++;
+		FpsWinT += Dt; FpsWinFrames++;
+		if (FpsWinT >= 0.5f) { MinFps = FMath::Min(MinFps, FpsWinFrames / FpsWinT); FpsWinT = 0.f; FpsWinFrames = 0; }
+	}
+
+	const bool bGrounded = SM->IsMovingOnGround();
+	if (bGrounded || FVector::Dist(P, StuckRef) > 0.3f) { StuckRef = P; StuckWinT = 0.f; bStuck = false; }
+	else if ((StuckWinT += Dt) > 0.75f)
+	{
+		if (!bStuck)
+		{
+			bStuck = true; StuckEvents++;
+			UE_LOG(LogTemp, Display, TEXT("SB_KPI stuck mode=%s pos=(%.1f,%.1f,%.1f) t=%.1f"), Mode, P.X, P.Y, P.Z, T);
+		}
+		StuckTime += Dt;
+	}
+
+	const bool bWeb = SM->IsSwinging() || SM->IsZipping() || SM->IsFalling();
+	Streak = bWeb && !bStuck ? Streak + Dt : 0.f;
+	BestStreak = FMath::Max(BestStreak, Streak);
+	if (SM->IsSwinging()) { if (CurSwing == 0.f) Swings++; CurSwing += Dt; SwingTime += Dt; LongestSwing = FMath::Max(LongestSwing, CurSwing); }
+	else CurSwing = 0.f;
+
+	ProbeT += Dt;
+	USkeletalMeshComponent* Mesh = Ch->GetMesh();
+	if (ProbeT >= 0.1f && Mesh && Mesh->GetSkeletalMeshAsset())
+	{
+		ProbeT = 0.f;
+		const FReferenceSkeleton& Ref = Mesh->GetSkeletalMeshAsset()->GetRefSkeleton();
+		const FVector C = Ch->GetCapsuleComponent()->GetComponentLocation();
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(SpiderInside), false, Ch);
+		bool bAny = false;
+		for (const TCHAR* B : { TEXT("head"), TEXT("hips"), TEXT("spine2"), TEXT("hand_L"), TEXT("hand_R"), TEXT("foot_L"), TEXT("foot_R") })
+		{
+			const FName Bone = SpiderBones::Resolve(Ref, B);
+			if (Bone.IsNone()) continue;
+			const FVector BL = Mesh->GetBoneLocation(Bone);
+			FHitResult Hit;
+			if (Ch->GetWorld()->LineTraceSingleByChannel(Hit, C, BL, ECC_Visibility, Q) && FVector::Dist(C, BL) - Hit.Distance > 5.f)
+			{
+				bAny = true;
+				InsideBones.FindOrAdd(B)++;
+				if (InsideLogs < 30)
+				{
+					InsideLogs++;
+					UE_LOG(LogTemp, Display, TEXT("SB_KPI inside bone=%s depth=%.0fcm mode=%s pos=(%.1f,%.1f,%.1f) t=%.1f"),
+						B, FVector::Dist(C, BL) - Hit.Distance, Mode, P.X, P.Y, P.Z, T);
+				}
+			}
+		}
+		Probes++;
+		if (bAny) InsideProbes++;
+	}
+}
+
+void FSpiderTelemetry::Summary()
+{
+	if (bDone || T < 1.0) return;
+	bDone = true;
+	FString Modes;
+	for (const TPair<FString, float>& M : ModeT) Modes += FString::Printf(TEXT(" %s=%.0f%%"), *M.Key, 100.f * M.Value / T);
+	FString Bones;
+	for (const TPair<FName, int32>& B : InsideBones) Bones += FString::Printf(TEXT(" %s:%d"), *B.Key.ToString(), B.Value);
+	UE_LOG(LogTemp, Display, TEXT("SB_KPI summary time=%.0fs |%s | swings=%d mean=%.2fs longest=%.1fs | web_streak_best=%.1fs | stuck_events=%d stuck_time=%.1fs | inside=%.1f%% of probes (by bone%s) | fps mean=%.0f min=%.0f"),
+		T, *Modes, Swings, Swings ? SwingTime / Swings : 0.f, LongestSwing, BestStreak, StuckEvents, StuckTime,
+		Probes ? 100.f * InsideProbes / Probes : 0.f, *Bones, FpsT > 0.0 ? FpsFrames / FpsT : 0.0, MinFps < 999.f ? MinFps : 0.f);
+}

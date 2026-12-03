@@ -1,0 +1,26 @@
+{
+ "cat": "park-skylights",
+ "textures": {},
+ "channels": 1,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.2746773120495699,
+   0.36130677977297226,
+   0.43415363616478553
+  ],
+  "opacity": 1,
+  "roughness": 0.1,
+  "metalness": 0.2,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

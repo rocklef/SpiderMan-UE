@@ -1,0 +1,48 @@
+{
+ "cat": "highways",
+ "textures": {
+  "tCol": {
+   "tex": "u_09bf3c2a",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": true
+  },
+  "tNoise": {
+   "tex": "u_0e0b0f51",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  },
+  "tMacro": {
+   "tex": "u_10e66143",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "channels": 1,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 0.9,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

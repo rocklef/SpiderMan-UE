@@ -1,0 +1,40 @@
+{
+ "cat": "tsScreens",
+ "textures": {
+  "map": {
+   "tex": "u_c0c7df50",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.023153366173251363,
+   0.023153366173251363,
+   0.023153366173251363
+  ],
+  "opacity": 1,
+  "roughness": 0.28,
+  "metalness": 0,
+  "emissive": [
+   2.5,
+   2.5,
+   2.5
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": {
+   "tex": "u_c0c7df50",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "ok": true
+}

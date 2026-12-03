@@ -1,0 +1,26 @@
+{
+ "cat": "park-reeds",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 0.85,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

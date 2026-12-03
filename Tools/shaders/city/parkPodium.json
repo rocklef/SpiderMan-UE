@@ -1,0 +1,48 @@
+{
+ "cat": "parkPodium",
+ "textures": {
+  "tGN": {
+   "tex": "u_0e0b0f51",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  },
+  "tGWC": {
+   "tex": "u_695718e0",
+   "array": true,
+   "layers": 16,
+   "srgb": true,
+   "repeat": true
+  },
+  "tGWH": {
+   "tex": "u_72b027bd",
+   "array": true,
+   "layers": 17,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "channels": 1,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 0.86,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

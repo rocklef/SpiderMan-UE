@@ -1,0 +1,61 @@
+{
+ "cat": "signage",
+ "textures": {
+  "map": {
+   "tex": "u_c0c7df50",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  },
+  "tSigns": {
+   "tex": "u_3872ad74",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  },
+  "tNoiseS": {
+   "tex": "u_b80f23b7",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  },
+  "tArt": {
+   "tex": "u_fde6c564",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "channels": 2,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 0.6,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0.33,
+  "map": {
+   "tex": "u_c0c7df50",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "ok": true
+}

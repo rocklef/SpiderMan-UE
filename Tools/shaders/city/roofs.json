@@ -1,0 +1,48 @@
+{
+ "cat": "roofs",
+ "textures": {
+  "tRoofC": {
+   "tex": "u_1a492709",
+   "array": true,
+   "layers": 19,
+   "srgb": true,
+   "repeat": true
+  },
+  "tRoofN": {
+   "tex": "u_c68abc06",
+   "array": true,
+   "layers": 19,
+   "srgb": false,
+   "repeat": true
+  },
+  "tNoiseR": {
+   "tex": "u_0e0b0f51",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "channels": 4,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 0.9,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

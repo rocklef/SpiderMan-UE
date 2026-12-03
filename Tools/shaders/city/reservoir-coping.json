@@ -1,0 +1,26 @@
+{
+ "cat": "reservoir-coping",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.14126329113044458,
+   0.13286832154414627,
+   0.11443537381770343
+  ],
+  "opacity": 1,
+  "roughness": 0.9,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

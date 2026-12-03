@@ -1,0 +1,40 @@
+{
+ "cat": "mapLawns",
+ "textures": {
+  "map": {
+   "tex": "u_494f59a1",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": true
+  }
+ },
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.45641102317066595,
+   0.4793201830913402,
+   0.3231432091022285
+  ],
+  "opacity": 1,
+  "roughness": 0.95,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": {
+   "tex": "u_494f59a1",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": true
+  }
+ },
+ "ok": true
+}

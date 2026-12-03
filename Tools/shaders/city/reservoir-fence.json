@@ -1,0 +1,26 @@
+{
+ "cat": "reservoir-fence",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.010960094003125918,
+   0.012286488353353374,
+   0.011612245176281512
+  ],
+  "opacity": 1,
+  "roughness": 0.6,
+  "metalness": 0.4,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

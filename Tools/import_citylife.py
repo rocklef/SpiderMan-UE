@@ -1,0 +1,261 @@
+# City life assets: the browser game's traffic models (Import/citylife/vehicles.glb, uv0 = colour atlas, uv1.x = part id,
+# COLOR_0.r = baked AO) -> /Game/CityLife/Vehicles + M_Vehicle (per-instance paint tint = custom data 0..2), and the
+# Microsoft Rocketbox pedestrians (Import/rocketbox: avatars/*.glb sharing one Bip01 skeleton, anims/*.fbx in place)
+# -> /Game/CityLife/People. Rocketbox: MIT, Copyright (c) 2020 Microsoft (Import/rocketbox/LICENSES.md).
+#   UnrealEditor-Cmd.exe Spiderbench.uproject -run=pythonscript -script=Tools/import_citylife.py
+import os
+import unreal
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Import')
+VEH = '/Game/CityLife/Vehicles'
+PPL = '/Game/CityLife/People'
+eal = unreal.EditorAssetLibrary
+mel = unreal.MaterialEditingLibrary
+at = unreal.AssetToolsHelpers.get_asset_tools()
+reg = unreal.AssetRegistryHelpers.get_asset_registry()
+
+
+def log(m):
+    unreal.log_warning('SB_LIFE ' + m)
+
+
+def setp(obj, name, val):
+    try:
+        obj.set_editor_property(name, val)
+        return True
+    except Exception as e:
+        log('  (no property %s on %s: %s)' % (name, type(obj).__name__, e))
+        return False
+
+
+def run(filename, dest, pipe):
+    t = unreal.AssetImportTask()
+    t.filename = filename
+    t.destination_path = dest
+    t.automated = True
+    t.save = False
+    t.replace_existing = True
+    if pipe is not None:
+        t.set_editor_property('options', pipe)
+    at.import_asset_tasks([t])
+    return [unreal.load_asset(p) for p in t.imported_object_paths]
+
+
+# ------------------------------------------------------------------ vehicles
+def vehicles():
+    if [a for a in reg.get_assets_by_path(VEH, recursive=True) if a.asset_class_path.asset_name == 'StaticMesh']:
+        log('vehicles already imported')
+        return
+    p = unreal.InterchangeGenericAssetsPipeline()
+    cm = p.get_editor_property('common_meshes_properties')
+    setp(cm, 'use_full_precision_u_vs', True)
+    setp(cm, 'recompute_normals', False)
+    setp(cm, 'vertex_color_import_option', unreal.InterchangeVertexColorImportOption.IVCIO_REPLACE)
+    mp = p.get_editor_property('mesh_pipeline')
+    setp(mp, 'build_nanite', False)
+    setp(mp, 'generate_lightmap_u_vs', False)
+    setp(mp, 'collision', False)
+    setp(mp, 'combine_static_meshes', False)
+    setp(p.get_editor_property('material_pipeline'), 'import_materials', False)
+    objs = run(os.path.join(ROOT, 'citylife', 'vehicles.glb'), VEH, p)
+    for o in objs:
+        if isinstance(o, unreal.StaticMesh) and (o.get_name().endswith('_l1') or o.get_name().endswith('_l2')):
+            eal.delete_asset(o.get_path_name())
+    tex = unreal.load_asset(VEH + '/T_VehicleAtlas') or run(os.path.join(ROOT, 'citylife', 'T_VehicleAtlas.png'), VEH, None)[0]
+    mat = vehicle_material(tex)
+    n = 0
+    for a in reg.get_assets_by_path(VEH, recursive=True):
+        if a.asset_class_path.asset_name == 'StaticMesh':
+            m = a.get_asset()
+            m.set_material(0, mat)
+            eal.save_loaded_asset(m)
+            n += 1
+    eal.save_directory(VEH)
+    log('vehicles: %d meshes' % n)
+
+
+def custom(mat, code, out_type, inputs, x, y):
+    c = mel.create_material_expression(mat, unreal.MaterialExpressionCustom, x, y)
+    c.set_editor_property('code', code)
+    c.set_editor_property('output_type', out_type)
+    ins = []
+    for name in inputs:
+        ci = unreal.CustomInput()
+        ci.set_editor_property('input_name', name)
+        ins.append(ci)
+    c.set_editor_property('inputs', ins)
+    return c
+
+
+def vehicle_material(tex):
+    path = VEH + '/M_Vehicle'
+    if eal.does_asset_exist(path):
+        eal.delete_asset(path)
+    mat = at.create_asset('M_Vehicle', VEH, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property('used_with_instanced_static_meshes', True)
+    ts = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -900, 0)
+    ts.texture = tex
+    uv1 = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -900, 300)
+    uv1.set_editor_property('coordinate_index', 1)
+    part = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -700, 300)
+    part.set_editor_property('r', True)
+    part.set_editor_property('g', False)
+    mel.connect_material_expressions(uv1, '', part, '')
+    vc = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -900, 450)
+    tint = mel.create_material_expression(mat, unreal.MaterialExpressionPerInstanceCustomData3Vector, -900, 600)
+    tint.set_editor_property('data_index', 0)
+    C3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    base = custom(mat, 'int P = (int)(Part + 0.5); float3 c = Col;\n'
+                       'if (P == 1) c *= Tint; else if (P == 3) c = float3(0.012, 0.014, 0.016);\n'
+                       'return c * pow(saturate(AO), 0.4545);', C3, ['Col', 'Part', 'Tint', 'AO'], -400, 0)
+    rm = custom(mat, 'int P = (int)(Part + 0.5); float r = 0.7, m = 0;\n'
+                     'if (P == 1) r = 0.32; else if (P == 2) { r = 0.28; m = 1; } else if (P == 3) r = 0.04;\n'
+                     'else if (P == 4 || P == 8) r = 0.2; else if (P == 5) r = 0.92; else if (P == 6) r = 0.55;\n'
+                     'else if (P == 7) { r = 0.08; m = 0.6; } else if (P == 9) r = 0.85; else if (P == 15) r = 0.3;\n'
+                     'return float3(r, m, 0);', C3, ['Part'], -400, 300)
+    em = custom(mat, 'int P = (int)(Part + 0.5);\n'
+                     'if (P == 4) return Col * 0.4; if (P == 7) return float3(0.12, 0.12, 0.12);\n'
+                     'if (P == 8) return Col * 0.3; if (P == 15) return Col * 0.25; return float3(0, 0, 0);',
+                C3, ['Col', 'Part'], -400, 550)
+    mel.connect_material_expressions(ts, 'RGB', base, 'Col')
+    mel.connect_material_expressions(part, '', base, 'Part')
+    mel.connect_material_expressions(tint, '', base, 'Tint')
+    mel.connect_material_expressions(vc, 'R', base, 'AO')
+    mel.connect_material_expressions(part, '', rm, 'Part')
+    mel.connect_material_expressions(ts, 'RGB', em, 'Col')
+    mel.connect_material_expressions(part, '', em, 'Part')
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -150, 300)
+    r.set_editor_property('r', True)
+    r.set_editor_property('g', False)
+    m = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -150, 400)
+    m.set_editor_property('r', False)
+    m.set_editor_property('g', True)
+    mel.connect_material_expressions(rm, '', r, '')
+    mel.connect_material_expressions(rm, '', m, '')
+    mel.connect_material_property(base, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(r, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(m, '', unreal.MaterialProperty.MP_METALLIC)
+    mel.connect_material_property(em, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(mat)
+    eal.save_loaded_asset(mat)
+    return mat
+
+
+# ------------------------------------------------------------------ people
+def people_pipe():
+    p = unreal.InterchangeGenericAssetsPipeline()
+    mp = p.get_editor_property('mesh_pipeline')
+    setp(mp, 'import_morph_targets', False)
+    setp(mp, 'create_physics_asset', False)
+    setp(mp, 'import_static_meshes', False)
+    setp(p.get_editor_property('animation_pipeline'), 'import_animations', False)
+    return p
+
+
+def strip_morphs(src, dst):
+    """Make an engine-tier glb importable as a skeleton that matches Microsoft's FBX clips:
+    1. drop the 175 face morph targets: they are bufferView-less (all-zero) accessors, valid glTF, but Interchange
+       rejects every primitive that has them and imports an empty mesh (crowds need no faces);
+    2. move the root Bip01's 0.01 scale (cm -> m) into the joints: Bip01 scale 1, every descendant joint translation
+       / 100, every inverse bind matrix pre-multiplied by S(0.01). Skinning is unchanged (G' = G.S(100),
+       IBM' = S(0.01).IBM), but the skeleton is now plain metres, so the FBX clips (cm) animate it at true size
+       instead of blowing the 1/100-scale bind pose up 100x."""
+    import json
+    import struct
+    b = bytearray(open(src, 'rb').read())
+    jl = struct.unpack_from('<I', b, 12)[0]
+    j = json.loads(bytes(b[20:20 + jl]))
+    binoff = 20 + jl + 8
+    for m in j['meshes']:
+        m.pop('weights', None)
+        (m.get('extras') or {}).pop('targetNames', None)
+        for pr in m['primitives']:
+            pr.pop('targets', None)
+    nodes = j['nodes']
+    root = next(n for n in nodes if n.get('name') == 'Bip01')
+    sc = (root.get('scale') or [1, 1, 1])[0]
+    if abs(sc - 1.0) > 1e-6:
+        root['scale'] = [1.0, 1.0, 1.0]
+        stack = list(root.get('children', []))
+        while stack:
+            n = nodes[stack.pop()]
+            if 'translation' in n:
+                n['translation'] = [v * sc for v in n['translation']]
+            stack.extend(n.get('children', []))
+        for sk in j['skins']:
+            acc = j['accessors'][sk['inverseBindMatrices']]
+            bv = j['bufferViews'][acc['bufferView']]
+            base = binoff + bv.get('byteOffset', 0) + acc.get('byteOffset', 0)
+            stride = bv.get('byteStride', 64)
+            for i in range(acc['count']):
+                o = base + i * stride
+                mtx = list(struct.unpack_from('<16f', b, o))
+                for c in range(4):
+                    for r in range(3):
+                        mtx[c * 4 + r] *= sc
+                struct.pack_into('<16f', b, o, *mtx)
+    js = json.dumps(j, separators=(',', ':')).encode()
+    js += b' ' * ((4 - len(js) % 4) % 4)
+    rest = bytes(b[20 + jl:])
+    out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + len(rest)) + struct.pack('<II', len(js), 0x4E4F534A) + js + rest
+    open(dst, 'wb').write(out)
+
+
+def anim_ui(skel):
+    ui = unreal.FbxImportUI()
+    ui.set_editor_property('import_mesh', False)
+    ui.set_editor_property('import_animations', True)
+    ui.set_editor_property('import_materials', False)
+    ui.set_editor_property('import_textures', False)
+    ui.set_editor_property('skeleton', skel)
+    ui.set_editor_property('mesh_type_to_import', unreal.FBXImportType.FBXIT_ANIMATION)
+    ui.set_editor_property('automated_import_should_detect_type', False)
+    return ui
+
+
+def people():
+    """Each avatar gets its own skeleton (some rigs have 80 bones, some 81, so Unreal will not share one) and its own
+    copy of the in-place clips under <avatar>/Anims (CityLife.cpp loads them from there)."""
+    src = os.path.join(ROOT, 'rocketbox')
+    clean = os.path.join(src, 'avatars_ue')
+    os.makedirs(clean, exist_ok=True)
+    avatars = sorted(f[:-4] for f in os.listdir(os.path.join(src, 'avatars')) if f.endswith('.glb'))
+    clips = sorted(f for f in os.listdir(os.path.join(src, 'anims')) if f.endswith('.fbx'))
+    for name in avatars:
+        dest = '%s/%s' % (PPL, name)
+        sms = [a for a in reg.get_assets_by_path(dest, recursive=True) if a.asset_class_path.asset_name == 'SkeletalMesh']
+        sm = sms[0].get_asset() if sms else None
+        glb = os.path.join(clean, name + '.v2.glb')   # v2: morphs stripped + skeleton in metres (re-import when missing)
+        if sm is None or not os.path.exists(glb):
+            if eal.does_directory_exist(dest):
+                eal.delete_directory(dest)
+            strip_morphs(os.path.join(src, 'avatars', name + '.glb'), glb)
+            got = [o for o in run(glb, dest, people_pipe()) if isinstance(o, unreal.SkeletalMesh)]
+            if not got:
+                log('FAILED avatar %s' % name)
+                continue
+            sm = got[0]
+            eal.save_directory(dest)
+        skel = sm.get_editor_property('skeleton')
+        n = 0
+        for f in clips:
+            clip = 'A_' + f[:-4]
+            if eal.does_asset_exist('%s/Anims/%s' % (dest, clip)):
+                continue
+            objs = run(os.path.join(src, 'anims', f), dest + '/Anims', anim_ui(skel))
+            for o in objs:
+                if isinstance(o, unreal.AnimSequence):
+                    if o.get_name() != clip:
+                        eal.rename_asset(o.get_path_name(), '%s/Anims/%s' % (dest, clip))
+                    n += 1
+                elif o is not None and eal.does_asset_exist(o.get_path_name()):
+                    eal.delete_asset(o.get_path_name())
+        eal.save_directory(dest)
+        log('avatar %s: bounds %s, %d clips' % (name, sm.get_bounds().box_extent, n))
+    if eal.does_directory_exist(PPL + '/Anims'):   # the first run's shared clip folder (one skeleton only)
+        eal.delete_directory(PPL + '/Anims')
+
+
+vehicles()
+people()
+log('done')

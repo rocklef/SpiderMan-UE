@@ -1,0 +1,54 @@
+{
+ "cat": "tsShops",
+ "textures": {
+  "map": {
+   "tex": "u_af6809fe",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  },
+  "emissiveMap": {
+   "tex": "u_af6809fe",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "channels": 4,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.02955683443236377,
+   0.02955683443236377,
+   0.02955683443236377
+  ],
+  "opacity": 1,
+  "roughness": 0.05,
+  "metalness": 0,
+  "emissive": [
+   1,
+   1,
+   1
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": {
+   "tex": "u_af6809fe",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  },
+  "emissiveMap": {
+   "tex": "u_af6809fe",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "ok": true
+}

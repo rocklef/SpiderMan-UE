@@ -1,0 +1,513 @@
+#include "CityLife.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Animation/AnimSequence.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Kismet/GameplayStatics.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Engine/World.h"
+
+namespace
+{
+	// the browser game's Midtown mix (npc/traffic.js pickType): name, weight, big-road only
+	struct FModelDef { const TCHAR* Name; float W; bool bBigOnly; };
+	const FModelDef GModels[] = {
+		{TEXT("bus"), 0.05f, true}, {TEXT("tour"), 0.02f, true}, {TEXT("truck"), 0.12f, false}, {TEXT("van"), 0.08f, false},
+		{TEXT("taxi_hy"), 0.07f, false}, {TEXT("taxi_mv"), 0.06f, false}, {TEXT("taxi_gr"), 0.07f, false}, {TEXT("taxi"), 0.03f, false},
+		{TEXT("sedan"), 0.08f, false}, {TEXT("sedan2"), 0.08f, false}, {TEXT("hatch"), 0.06f, false}, {TEXT("suv"), 0.08f, false},
+		{TEXT("cross"), 0.08f, false}, {TEXT("suv2"), 0.11f, false}, {TEXT("pickup"), 0.07f, false},
+	};
+	FLinearColor Lin(uint32 C) { return FLinearColor(FColor((C >> 16) & 255, (C >> 8) & 255, C & 255)); }
+	FLinearColor PaintFor(const FString& Model)
+	{
+		const float R = FMath::FRand();
+		if (Model == TEXT("taxi_gr")) return R < 0.3f ? Lin(0x9aae4c) : Lin(0xf5a900);
+		if (Model.StartsWith(TEXT("taxi"))) return Lin(0xf5a900);
+		if (Model == TEXT("tour")) return Lin(0xb3121a);
+		if (Model == TEXT("bus")) return Lin(0xe4e4e0);
+		if (Model == TEXT("truck") || Model == TEXT("van")) { const uint32 V[] = {0xd6d6d2, 0xcfccc4, 0xc9c9c7, 0xd9d7d0}; return Lin(V[FMath::RandRange(0, 3)]); }
+		if ((Model == TEXT("suv2") && R < 0.7f) || (Model == TEXT("sedan2") && R < 0.4f) || (Model == TEXT("suv") && R < 0.3f)) return Lin(0x0d0e10);
+		const uint32 P[] = {0xf2f2f0, 0xe6e6e3, 0x1a1a1c, 0x2b2d30, 0x8d9196, 0xb5b8bc, 0x5d6166, 0x1f2d4a, 0x6e1a1a, 0x9a2420, 0x2f4a3a, 0x7a6a55, 0x30475e, 0xc9c2b2};
+		return Lin(P[FMath::RandRange(0, UE_ARRAY_COUNT(P) - 1)]);
+	}
+	// NYC signal phases (browser props.js phase / roads.js mapPhase)
+	int32 GridPhase(float T, bool bAv)
+	{
+		const float C = FMath::Fmod(FMath::Fmod(T, 40.f) + 40.f, 40.f);
+		if (bAv) return C < 22.f ? 2 : C < 25.f ? 1 : 0;
+		return C < 26.f ? 0 : C < 37.f ? 2 : C < 39.f ? 1 : 0;
+	}
+	int32 MapPhase(float T, bool bAv)
+	{
+		const float C = FMath::Fmod(FMath::Fmod(T, 40.f) + 40.f, 40.f);
+		return bAv ? (C < 18.f ? 2 : C < 20.f ? 1 : 0) : (C < 20.f ? 0 : C < 38.f ? 2 : 1);
+	}
+	const TCHAR* GWalk[] = {TEXT("walk_neutral_01"), TEXT("walk_stroll_01"), TEXT("walk_fast_01")};
+	const float GWalkSpeed[] = {1.35f, 1.05f, 1.75f};   // m/s each in-place clip reads as
+}
+
+ACityLife::ACityLife()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+}
+
+FVector ACityLife::PlayerLoc() const
+{
+	const APawn* P = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	return P ? P->GetActorLocation() : FVector::ZeroVector;
+}
+
+bool ACityLife::LoadNetwork()
+{
+	FString Text;
+	const FString Path = FPaths::ProjectDir() / TEXT("Data/citylife.json");
+	if (!FFileHelper::LoadFileToString(Text, *Path)) { UE_LOG(LogTemp, Warning, TEXT("SB_LIFE no %s"), *Path); return false; }
+	TSharedPtr<FJsonObject> J;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J) || !J.IsValid()) return false;
+	for (const TSharedPtr<FJsonValue>& V : J->GetArrayField(TEXT("lanes")))
+	{
+		const TSharedPtr<FJsonObject> O = V->AsObject();
+		FLane L;
+		const TArray<TSharedPtr<FJsonValue>>& A = O->GetArrayField(TEXT("a"));
+		const TArray<TSharedPtr<FJsonValue>>& D = O->GetArrayField(TEXT("d"));
+		L.A = FVector2D(A[0]->AsNumber(), A[1]->AsNumber()) * 100.f;
+		L.Y0 = A[2]->AsNumber() * 100.f;
+		L.D = FVector2D(D[0]->AsNumber(), D[1]->AsNumber()).GetSafeNormal();
+		L.Len = O->GetNumberField(TEXT("len")) * 100.f;
+		L.Y1 = O->GetNumberField(TEXT("y1")) * 100.f;
+		L.Stop = O->GetNumberField(TEXT("stop")) * 100.f;
+		L.Sig = (uint8)O->GetIntegerField(TEXT("sig"));
+		const FString Kind = O->GetStringField(TEXT("kind"));
+		L.bBig = Kind == TEXT("av") || Kind == TEXT("ws") || Kind.StartsWith(TEXT("dg")) || Kind == TEXT("br");
+		for (const TSharedPtr<FJsonValue>& CV : O->GetArrayField(TEXT("out")))
+		{
+			const TSharedPtr<FJsonObject> CO = CV->AsObject();
+			FConn C;
+			C.To = CO->GetIntegerField(TEXT("to"));
+			const TArray<TSharedPtr<FJsonValue>>& P = CO->GetArrayField(TEXT("p"));
+			for (int32 i = 0; i + 2 < P.Num(); i += 3)
+			{
+				const FVector Q(P[i]->AsNumber() * 100.f, P[i + 1]->AsNumber() * 100.f, P[i + 2]->AsNumber() * 100.f);
+				C.Len += C.P.Num() ? FVector::Dist2D(C.P.Last(), Q) : 0.f;
+				C.Cum.Add(C.Len);
+				C.P.Add(Q);
+			}
+			if (C.P.Num() >= 2) L.Out.Add(MoveTemp(C));
+		}
+		Lanes.Add(MoveTemp(L));
+	}
+	for (const TSharedPtr<FJsonValue>& V : J->GetArrayField(TEXT("loops")))
+	{
+		const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray();
+		FLoop L;
+		L.Min = FVector2D(R[0]->AsNumber(), R[1]->AsNumber()) * 100.f;
+		L.Max = FVector2D(R[2]->AsNumber(), R[3]->AsNumber()) * 100.f;
+		Loops.Add(L);
+	}
+	return Lanes.Num() > 0;
+}
+
+void ACityLife::BeginPlay()
+{
+	Super::BeginPlay();
+	FParse::Value(FCommandLine::Get(), TEXT("Cars="), NumCars);
+	FParse::Value(FCommandLine::Get(), TEXT("Peds="), NumPeds);
+	FParse::Value(FCommandLine::Get(), TEXT("PedYaw="), PedYaw);
+	if (!LoadNetwork()) return;
+
+	// road surface height: trace the asphalt at grid lane midpoints (not bridges) and take the median
+	TArray<float> Zs;
+	for (int32 i = 0; i < 200 && Zs.Num() < 25; ++i)
+	{
+		const FLane& L = Lanes[FMath::RandRange(0, Lanes.Num() - 1)];
+		if (L.Y0 != 0.f || L.Y1 != 0.f) continue;
+		const FVector2D M = L.A + L.D * L.Len * 0.5f;
+		FHitResult H;
+		if (GetWorld()->LineTraceSingleByChannel(H, FVector(M, 3000.f), FVector(M, -3000.f), ECC_Visibility) && FMath::Abs(H.ImpactPoint.Z) < 600.f)
+			Zs.Add(H.ImpactPoint.Z);
+	}
+	if (Zs.Num()) { Zs.Sort(); GroundZ = Zs[Zs.Num() / 2]; }
+
+	SetupVehicles();
+	SetupPeople();
+	bReady = true;
+	UE_LOG(LogTemp, Display, TEXT("SB_LIFE lanes=%d loops=%d groundZ=%.1f (%d hits) models=%d people=%d cars=%d peds=%d"),
+		Lanes.Num(), Loops.Num(), GroundZ, Zs.Num(), Models.Num(), PeopleMeshes.Num(), Cars.Num(), Peds.Num());
+}
+
+// ------------------------------------------------------------------ traffic
+void ACityLife::SetupVehicles()
+{
+	float WSum = 0.f;
+	for (const FModelDef& Def : GModels)
+	{
+		UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/CityLife/Vehicles/vehicles/StaticMeshes/%s.%s"), Def.Name, Def.Name));
+		if (!SM)
+		{   // fall back to a registry search (the importer's sub-folder layout)
+			IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+			TArray<FAssetData> Found;
+			AR.GetAssetsByPath(FName("/Game/CityLife/Vehicles"), Found, true);
+			for (const FAssetData& A : Found) if (A.AssetName == FName(Def.Name) && A.AssetClassPath == UStaticMesh::StaticClass()->GetClassPathName()) SM = Cast<UStaticMesh>(A.GetAsset());
+		}
+		if (!SM) { UE_LOG(LogTemp, Warning, TEXT("SB_LIFE missing vehicle %s"), Def.Name); continue; }
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, FName(*FString::Printf(TEXT("Veh_%s"), Def.Name)));
+		C->SetStaticMesh(SM);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->NumCustomDataFloats = 3;
+		C->SetCullDistances(0, 45000);
+		C->SetupAttachment(Root);
+		C->RegisterComponent();
+		Models.Add(C);
+		ModelHalfLen.Add(SM->GetBounds().BoxExtent.X / 100.f);
+		ModelBig.Add(Def.bBigOnly);
+		WSum += Def.W;
+		ModelWeight.Add(WSum);
+	}
+	if (!Models.Num()) return;
+	for (float& W : ModelWeight) W /= WSum;
+	Cars.SetNum(NumCars);
+	const FVector P = PlayerLoc();
+	for (FCar& C : Cars) { C.Model = -1; PlaceCar(C, P, true); }
+}
+
+void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
+{
+	// a lane near the player (outside a small bubble so nothing pops in under the camera), free around the spawn point
+	for (int32 Try = 0; Try < 80; ++Try)
+	{
+		const int32 Li = FMath::RandRange(0, Lanes.Num() - 1);
+		const FLane& L = Lanes[Li];
+		if (!L.Out.Num() || L.Len < 1500.f) continue;
+		const float S = FMath::FRandRange(300.f, FMath::Max(400.f, L.Stop - 600.f));
+		const FVector Pos = LanePos(L, S);
+		const float D = FVector::Dist2D(Pos, Around);
+		if (D > CarRadius || (!bAnywhere && D < CarRadius * 0.45f)) continue;
+		bool bFree = true;
+		for (const FCar& O : Cars) if (&O != &C && O.Model >= 0 && O.Conn < 0 && O.Lane == Li && FMath::Abs(O.S - S) < 1400.f) { bFree = false; break; }
+		if (!bFree) continue;
+		if (C.Model < 0)
+		{   // first placement: a model for good (respawns keep it, so instance slots never move between meshes)
+			const float R = FMath::FRand();
+			int32 M = 0; while (M + 1 < ModelWeight.Num() && R > ModelWeight[M]) ++M;
+			if (ModelBig[M] && !L.bBig) M = Models.Num() - 1;
+			C.Model = M;
+			C.Inst = Models[M]->AddInstance(FTransform(Pos), true);
+			const FLinearColor Paint = PaintFor(Models[M]->GetStaticMesh()->GetName());
+			Models[M]->SetCustomData(C.Inst, {Paint.R, Paint.G, Paint.B});
+			C.HalfLen = ModelHalfLen[M];
+		}
+		C.Lane = Li; C.Conn = -1; C.S = S;
+		C.V0 = (L.bBig ? 12.5f : 9.f) * FMath::FRandRange(0.85f, 1.1f) * 100.f;
+		C.V = C.V0 * 0.6f;
+		C.Next = FMath::RandRange(0, L.Out.Num() - 1);
+		C.Pos = Pos; C.Yaw = FMath::RadiansToDegrees(FMath::Atan2(L.D.Y, L.D.X));
+		return;
+	}
+}
+
+int32 ACityLife::Light(uint8 Sig) const
+{
+	switch (Sig)
+	{
+	case 1: return GridPhase(Time, true);
+	case 2: return GridPhase(Time, false);
+	case 3: return MapPhase(Time, true);
+	case 4: return MapPhase(Time, false);
+	default: return 2;
+	}
+}
+
+FVector ACityLife::LanePos(const FLane& L, float S) const
+{
+	const FVector2D P = L.A + L.D * S;
+	return FVector(P, FMath::Lerp(L.Y0, L.Y1, FMath::Clamp(S / FMath::Max(L.Len, 1.f), 0.f, 1.f)) + GroundZ);
+}
+
+FVector ACityLife::ConnPos(const FConn& C, float S, float& OutYaw) const
+{
+	int32 i = 1;
+	while (i < C.Cum.Num() - 1 && C.Cum[i] < S) ++i;
+	const float F = FMath::Clamp((S - C.Cum[i - 1]) / FMath::Max(1.f, C.Cum[i] - C.Cum[i - 1]), 0.f, 1.f);
+	const FVector D = C.P[i] - C.P[i - 1];
+	OutYaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+	return FMath::Lerp(C.P[i - 1], C.P[i], F) + FVector(0, 0, GroundZ);
+}
+
+void ACityLife::StepCars(float Dt)
+{
+	if (!Models.Num()) return;
+	// who is where: cars on each lane body / each turn connector, for the leader search
+	TMap<int64, TArray<int32>> Bucket;
+	auto Key = [](int32 Lane, int32 Conn) { return (int64)Lane * 64 + (Conn + 1); };
+	for (int32 i = 0; i < Cars.Num(); ++i) if (Cars[i].Model >= 0) Bucket.FindOrAdd(Key(Cars[i].Lane, Cars[i].Conn)).Add(i);
+	auto Nearest = [&](int32 Lane, int32 Conn, float Above, int32 Self, float& OutS, float& OutV, float& OutH) -> bool
+	{
+		const TArray<int32>* B = Bucket.Find(Key(Lane, Conn));
+		if (!B) return false;
+		bool bAny = false; OutS = 1e9f;
+		for (int32 j : *B) if (j != Self && Cars[j].S > Above && Cars[j].S < OutS) { OutS = Cars[j].S; OutV = Cars[j].V; OutH = Cars[j].HalfLen * 100.f; bAny = true; }
+		return bAny;
+	};
+	const FVector Player = PlayerLoc();
+	const float AMax = 160.f, BComf = 250.f, S0 = 250.f, THead = 1.3f;
+	for (int32 i = 0; i < Cars.Num(); ++i)
+	{
+		FCar& C = Cars[i];
+		if (C.Model < 0) continue;
+		if (FVector::Dist2D(C.Pos, Player) > CarRadius * 1.2f) { PlaceCar(C, Player, false); continue; }
+		const FLane& L = Lanes[C.Lane];
+		const float H = C.HalfLen * 100.f;
+		float Gap = 1e9f, VL = 0.f, LS, LV, LH;
+		if (C.Conn < 0)
+		{
+			if (Nearest(C.Lane, -1, C.S, i, LS, LV, LH)) { Gap = LS - C.S - H - LH; VL = LV; }
+			else if (C.Next >= 0)
+			{
+				const float Rem = L.Len - C.S;
+				if (Nearest(C.Lane, C.Next, -1.f, i, LS, LV, LH)) { Gap = Rem + LS - H - LH; VL = LV; }
+				else if (Nearest(L.Out[C.Next].To, -1, -1.f, i, LS, LV, LH)) { Gap = Rem + L.Out[C.Next].Len + LS - H - LH; VL = LV; }
+			}
+			if (L.Sig && C.S < L.Stop)
+			{   // red: hold at the stop line; amber: stop only if there is room to
+				const int32 Li = Light(L.Sig);
+				const float ToStop = L.Stop - C.S - H;
+				if (Li == 0 || (Li == 1 && ToStop > C.V * C.V / (2.f * 400.f))) if (ToStop < Gap) { Gap = ToStop; VL = 0.f; }
+			}
+		}
+		else
+		{
+			const FConn& K = L.Out[C.Conn];
+			if (Nearest(C.Lane, C.Conn, C.S, i, LS, LV, LH)) { Gap = LS - C.S - H - LH; VL = LV; }
+			else if (Nearest(K.To, -1, -1.f, i, LS, LV, LH)) { Gap = K.Len - C.S + LS - H - LH; VL = LV; }
+		}
+		{   // Spider-Man standing in the road ahead (low, within the car's width): brake for him like a stopped car
+			const FVector Rel = Player - C.Pos;
+			const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(C.Yaw)), FMath::Sin(FMath::DegreesToRadians(C.Yaw)));
+			const float Ahead = Rel.X * Fwd.X + Rel.Y * Fwd.Y, Side = FMath::Abs(Rel.X * Fwd.Y - Rel.Y * Fwd.X);
+			if (Rel.Z < 300.f && Ahead > 0.f && Ahead < 3000.f && Side < 180.f && Ahead - H - 80.f < Gap) { Gap = Ahead - H - 80.f; VL = 0.f; }
+		}
+		// IDM
+		const float SStar = S0 + C.V * THead + C.V * (C.V - VL) / (2.f * FMath::Sqrt(AMax * BComf));
+		float Acc = AMax * (1.f - FMath::Pow(C.V / C.V0, 4.f) - FMath::Square(FMath::Max(SStar, 0.f) / FMath::Max(Gap, 10.f)));
+		Acc = FMath::Max(Acc, -900.f);
+		C.V = FMath::Max(0.f, C.V + Acc * Dt);
+		C.S += C.V * Dt;
+		// advance through lane -> connector -> next lane
+		if (C.Conn < 0 && C.S >= L.Len)
+		{
+			if (C.Next < 0) { PlaceCar(C, Player, false); continue; }
+			C.S -= L.Len; C.Conn = C.Next;
+		}
+		if (C.Conn >= 0)
+		{
+			const FConn& K = Lanes[C.Lane].Out[C.Conn];
+			if (C.S >= K.Len)
+			{
+				C.S -= K.Len; C.Lane = K.To; C.Conn = -1;
+				const FLane& N = Lanes[C.Lane];
+				C.Next = N.Out.Num() ? FMath::RandRange(0, N.Out.Num() - 1) : -1;
+				C.V0 = (N.bBig ? 12.5f : 9.f) * FMath::FRandRange(0.85f, 1.1f) * 100.f;
+			}
+		}
+		if (C.Conn < 0)
+		{
+			const FLane& N = Lanes[C.Lane];
+			C.Pos = LanePos(N, C.S);
+			C.Yaw = FMath::RadiansToDegrees(FMath::Atan2(N.D.Y, N.D.X));
+		}
+		else C.Pos = ConnPos(Lanes[C.Lane].Out[C.Conn], C.S, C.Yaw);
+		Models[C.Model]->UpdateInstanceTransform(C.Inst, FTransform(FRotator(0.f, C.Yaw, 0.f), C.Pos), true, false, true);
+	}
+	for (UInstancedStaticMeshComponent* M : Models) M->MarkRenderStateDirty();
+}
+
+// ------------------------------------------------------------------ pedestrians
+void ACityLife::ValidateLoops()
+{
+	// keep a block loop only where its sidewalk is really there: each edge midpoint hits ground near the road height
+	// and has open sky above (not inside a building, a plaza structure or under a deck)
+	TArray<FLoop> Good;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(LifeLoop), true);
+	for (FLoop L : Loops)
+	{
+		const FVector2D C = (L.Min + L.Max) * 0.5f;
+		const FVector2D Mids[] = {FVector2D(C.X, L.Min.Y), FVector2D(L.Max.X, C.Y), FVector2D(C.X, L.Max.Y), FVector2D(L.Min.X, C.Y)};
+		int32 Ok = 0; float ZSum = 0.f;
+		for (const FVector2D& M : Mids)
+		{
+			FHitResult H;
+			if (!GetWorld()->LineTraceSingleByChannel(H, FVector(M, GroundZ + 400.f), FVector(M, GroundZ - 300.f), ECC_Visibility, Q)) continue;
+			if (FMath::Abs(H.ImpactPoint.Z - GroundZ) > 60.f) continue;
+			FHitResult Up;
+			if (GetWorld()->LineTraceSingleByChannel(Up, FVector(M, GroundZ + 60.f), FVector(M, GroundZ + 1500.f), ECC_Visibility, Q)) continue;
+			++Ok; ZSum += H.ImpactPoint.Z;
+		}
+		if (Ok >= 3) { L.Y = ZSum / Ok; Good.Add(L); }
+	}
+	UE_LOG(LogTemp, Display, TEXT("SB_LIFE sidewalk loops valid %d of %d"), Good.Num(), Loops.Num());
+	Loops = MoveTemp(Good);
+}
+
+void ACityLife::SetupPeople()
+{
+	ValidateLoops();
+	if (!Loops.Num()) return;
+	IAssetRegistry& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+	AR.ScanPathsSynchronous({TEXT("/Game/CityLife/People")}, false);   // -game: the registry may still be scanning at BeginPlay
+	TArray<FAssetData> Found;
+	AR.GetAssetsByPath(FName("/Game/CityLife/People"), Found, true);
+	for (const FAssetData& A : Found)
+	{
+		if (A.AssetClassPath != USkeletalMesh::StaticClass()->GetClassPathName()) continue;
+		if (USkeletalMesh* SK = Cast<USkeletalMesh>(A.GetAsset()))
+		{
+			PeopleMeshes.Add(SK);
+			bFemale.Add(A.AssetName.ToString().Contains(TEXT("female")));
+		}
+	}
+	// each avatar has its own copy of the clips (<avatar>/Anims): 4 walks then 3 idles per mesh, its own sex's set
+	for (int32 Mi = 0; Mi < PeopleMeshes.Num(); ++Mi)
+	{
+		const FString Dir = FPaths::GetPath(PeopleMeshes[Mi]->GetPackage()->GetName());   // .../<avatar>/<avatar>/SkeletalMeshes
+		const FString Avatar = FPaths::GetCleanFilename(FPaths::GetPath(FPaths::GetPath(Dir)));
+		const TCHAR* Sx = bFemale[Mi] ? TEXT("f_") : TEXT("m_");
+		auto Anim = [&](const FString& N) { return LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/CityLife/People/%s/Anims/A_%s.A_%s"), *Avatar, *N, *N)); };
+		for (const TCHAR* W : GWalk) WalkM.Add(Anim(FString(Sx) + W));
+		static const TCHAR* IdF[] = {TEXT("f_idle_neutral_01"), TEXT("f_cell_phone_textmessage"), TEXT("f_idle_look_around_01")};
+		static const TCHAR* IdM[] = {TEXT("m_idle_neutral_01"), TEXT("m_cell_phone_talk_01"), TEXT("m_idle_waiting_01")};
+		for (int32 k = 0; k < 3; ++k) IdleM.Add(Anim(bFemale[Mi] ? IdF[k] : IdM[k]));
+	}
+	if (!PeopleMeshes.Num() || !WalkM[0]) { UE_LOG(LogTemp, Warning, TEXT("SB_LIFE no people assets")); return; }
+	Peds.SetNum(NumPeds);
+	const FVector P = PlayerLoc();
+	for (FPed& Pd : Peds)
+	{
+		USkeletalMeshComponent* C = NewObject<USkeletalMeshComponent>(this);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		C->bEnableUpdateRateOptimizations = true;
+		C->SetCachedMaxDrawDistance(20000.f);
+		C->SetupAttachment(Root);
+		C->RegisterComponent();
+		Pd.Comp = C;
+		PedComps.Add(C);
+		PlacePed(Pd, P, true);
+	}
+}
+
+FVector ACityLife::LoopPos(const FLoop& L, float U, float Lat, float& OutYaw) const
+{
+	// perimeter walk (cm): min.x,min.y -> max.x,min.y -> max.x,max.y -> min.x,max.y -> back; Lat > 0 toward the curb
+	const float W = L.Max.X - L.Min.X, Hh = L.Max.Y - L.Min.Y, Per = 2.f * (W + Hh);
+	U = FMath::Fmod(FMath::Fmod(U, Per) + Per, Per);
+	FVector2D P, D, Out;
+	if (U < W) { P = FVector2D(L.Min.X + U, L.Min.Y); D = FVector2D(1, 0); Out = FVector2D(0, -1); }
+	else if (U < W + Hh) { P = FVector2D(L.Max.X, L.Min.Y + U - W); D = FVector2D(0, 1); Out = FVector2D(1, 0); }
+	else if (U < 2.f * W + Hh) { P = FVector2D(L.Max.X - (U - W - Hh), L.Max.Y); D = FVector2D(-1, 0); Out = FVector2D(0, 1); }
+	else { P = FVector2D(L.Min.X, L.Max.Y - (U - 2.f * W - Hh)); D = FVector2D(0, -1); Out = FVector2D(-1, 0); }
+	OutYaw = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+	return FVector(P + Out * Lat, L.Y);
+}
+
+bool ACityLife::SampleShopfront(int32 I, float F, float Lat, FVector& OutPos, FVector& OutToShop) const
+{
+	if (!Loops.Num()) return false;
+	const FLoop& L = Loops[((I % Loops.Num()) + Loops.Num()) % Loops.Num()];
+	const float Per = 2.f * ((L.Max.X - L.Min.X) + (L.Max.Y - L.Min.Y));
+	float Yaw;
+	OutPos = LoopPos(L, F * Per, Lat, Yaw);
+	const FVector Base = LoopPos(L, F * Per, 0.f, Yaw);
+	OutToShop = (Base - OutPos).GetSafeNormal2D();   // back across the sidewalk, toward the block's buildings
+	if (Lat < 0.f) OutToShop = -OutToShop;
+	return true;
+}
+
+void ACityLife::PlacePed(FPed& P, const FVector& Around, bool bAnywhere)
+{
+	for (int32 Try = 0; Try < 60; ++Try)
+	{
+		const int32 Li = FMath::RandRange(0, Loops.Num() - 1);
+		const FLoop& L = Loops[Li];
+		const float Per = 2.f * ((L.Max.X - L.Min.X) + (L.Max.Y - L.Min.Y));
+		const float U = FMath::FRand() * Per;
+		float Yaw;
+		const FVector Pos = LoopPos(L, U, 0.f, Yaw);
+		const float D = FVector::Dist2D(Pos, Around);
+		if (D > PedRadius || (!bAnywhere && D < PedRadius * 0.5f)) continue;
+		P.Loop = Li; P.U = U;
+		P.Dir = FMath::RandBool() ? 1.f : -1.f;
+		P.Lat = FMath::FRandRange(-110.f, 110.f);
+		P.bIdle = FMath::FRand() < 0.18f;
+		const int32 Mi = FMath::RandRange(0, PeopleMeshes.Num() - 1);
+		P.Comp->SetSkeletalMesh(PeopleMeshes[Mi]);
+		if (P.bIdle)
+		{
+			UAnimSequence* A = IdleM[Mi * 3 + FMath::RandRange(0, 2)];
+			if (!A) A = WalkM[Mi * 3];
+			if (!A) return;
+			P.Comp->PlayAnimation(A, true);
+			P.Comp->SetPosition(FMath::FRand() * A->GetPlayLength(), false);
+			P.Speed = 0.f;
+		}
+		else
+		{
+			const int32 W = FMath::RandRange(0, 2);
+			UAnimSequence* A = WalkM[Mi * 3 + W];
+			if (!A) A = WalkM[Mi * 3];
+			if (!A) return;
+			P.Speed = GWalkSpeed[W] * FMath::FRandRange(0.92f, 1.08f) * 100.f;
+			P.Comp->PlayAnimation(A, true);
+			P.Comp->SetPlayRate(P.Speed / (GWalkSpeed[W] * 100.f));
+			P.Comp->SetPosition(FMath::FRand() * A->GetPlayLength(), false);
+		}
+		return;
+	}
+}
+
+void ACityLife::StepPeds(float Dt)
+{
+	if (!Loops.Num() || !PeopleMeshes.Num()) return;
+	const FVector Player = PlayerLoc();
+	for (FPed& P : Peds)
+	{
+		if (!P.Comp) continue;
+		float Yaw;
+		FVector Pos = LoopPos(Loops[P.Loop], P.U, P.Lat, Yaw);
+		if (FVector::Dist2D(Pos, Player) > PedRadius * 1.2f) { PlacePed(P, Player, false); Pos = LoopPos(Loops[P.Loop], P.U, P.Lat, Yaw); }
+		P.U += P.Speed * P.Dir * Dt;
+		if (P.Dir < 0.f) Yaw += 180.f;
+		P.Comp->SetWorldLocationAndRotation(Pos, FRotator(0.f, Yaw + PedYaw, 0.f));
+	}
+}
+
+void ACityLife::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (!bReady) return;
+	const float Dt = FMath::Min(DeltaTime, 0.05f);
+	Time += Dt;
+	StepCars(Dt);
+	StepPeds(Dt);
+	LogT += Dt;
+	if (LogT > 5.f)
+	{
+		LogT = 0.f;
+		int32 Moving = 0; float VSum = 0.f;
+		for (const FCar& C : Cars) if (C.Model >= 0) { VSum += C.V; if (C.V > 50.f) ++Moving; }
+		const FVector Pl = PlayerLoc();
+		int32 NearPeds = 0;
+		for (const FPed& P : Peds) if (P.Comp && FVector::Dist2D(P.Comp->GetComponentLocation(), Pl) < 6000.f) ++NearPeds;
+		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d meanV=%.1f m/s peds=%d (within 60 m: %d)"),
+			Time, Cars.Num(), Moving, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, Peds.Num(), NearPeds);
+	}
+}

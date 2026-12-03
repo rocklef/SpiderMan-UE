@@ -1,0 +1,40 @@
+{
+ "cat": "tsLights",
+ "textures": {
+  "map": {
+   "tex": "u_20df0657",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "channels": 0,
+ "base": {
+  "type": "MeshBasicMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 1,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": {
+   "tex": "u_20df0657",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "ok": true
+}

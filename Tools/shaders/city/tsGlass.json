@@ -1,0 +1,26 @@
+{
+ "cat": "tsGlass",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.623960391667596,
+   0.7454042095350284,
+   0.775822218312646
+  ],
+  "opacity": 0.2,
+  "roughness": 0.04,
+  "metalness": 0.2,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": true,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

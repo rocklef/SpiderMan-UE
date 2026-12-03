@@ -1,0 +1,40 @@
+{
+ "cat": "tsVinyl",
+ "textures": {
+  "map": {
+   "tex": "u_c0c7df50",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.76052450467022,
+   0.76052450467022,
+   0.76052450467022
+  ],
+  "opacity": 1,
+  "roughness": 0.62,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": {
+   "tex": "u_c0c7df50",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": false
+  }
+ },
+ "ok": true
+}

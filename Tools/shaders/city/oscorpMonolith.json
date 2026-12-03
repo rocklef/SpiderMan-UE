@@ -1,0 +1,26 @@
+{
+ "cat": "oscorpMonolith",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.007499032040460618,
+   0.00972121731707524,
+   0.011612245176281512
+  ],
+  "opacity": 1,
+  "roughness": 0.35,
+  "metalness": 0.2,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

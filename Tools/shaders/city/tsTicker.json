@@ -1,0 +1,40 @@
+{
+ "cat": "tsTicker",
+ "textures": {
+  "map": {
+   "tex": "u_44557a8a",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": true
+  }
+ },
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   0.014443843592229466,
+   0.014443843592229466,
+   0.014443843592229466
+  ],
+  "opacity": 1,
+  "roughness": 0.35,
+  "metalness": 0,
+  "emissive": [
+   2.4,
+   2.4,
+   2.4
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": {
+   "tex": "u_44557a8a",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": true
+  }
+ },
+ "ok": true
+}

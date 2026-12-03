@@ -1,0 +1,41 @@
+{
+ "cat": "park",
+ "textures": {
+  "tCol": {
+   "tex": "u_494f59a1",
+   "array": false,
+   "layers": 1,
+   "srgb": true,
+   "repeat": true
+  },
+  "tNoise": {
+   "tex": "u_0e0b0f51",
+   "array": false,
+   "layers": 1,
+   "srgb": false,
+   "repeat": true
+  }
+ },
+ "channels": 0,
+ "base": {
+  "type": "MeshStandardMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 0.95,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": false,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}

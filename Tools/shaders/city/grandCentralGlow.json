@@ -1,0 +1,26 @@
+{
+ "cat": "grandCentralGlow",
+ "textures": {},
+ "channels": 0,
+ "base": {
+  "type": "MeshBasicMaterial",
+  "color": [
+   1,
+   1,
+   1
+  ],
+  "opacity": 1,
+  "roughness": 1,
+  "metalness": 0,
+  "emissive": [
+   0,
+   0,
+   0
+  ],
+  "vertexColors": true,
+  "transparent": false,
+  "alphaTest": 0,
+  "map": null
+ },
+ "ok": true
+}
