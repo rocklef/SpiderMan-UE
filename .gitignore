@@ -7,3 +7,4 @@ Saved/
 Import/
 Renders/
 *.blend1
+__pycache__/
