@@ -1535,7 +1535,9 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 	const bool bRoll = MxLandClip == T(TEXT("Unsorted/RollForward1")) || MxLandClip == T(TEXT("Unsorted/SmallRoll"));
 	if (!MxLandClip.IsNone() && MxLandT < Len(MxLandClip) * (bRoll ? 0.85f / 1.3f : 0.85f) && (Hs < 6.f || bRoll)) { PlayClip(MxLandClip, false, bRoll ? 1.3f : 1.f, 0.08f); return; }
 	MxLandClip = NAME_None;
-	if (SM->IsPerched()) { PlayClip(SM->GetPerchTime() < Len(T(TEXT("Zip_To/LandInPerch"))) * 0.9f ? T(TEXT("Zip_To/LandInPerch")) : T(TEXT("Locomotion/Idle/Perch_F")), SM->GetPerchTime() > 1.5f, 1.f, 0.15f); return; }
+	// perched after a zip: straight into the crouch, hands down between the feet (LandInPerch flings the arms out wide
+	// for 2.5 s: it read as a frog, so it is not used)
+	if (SM->IsPerched()) { PlayClip(T(TEXT("Locomotion/Idle/Perch_F")), true, 1.f, 0.22f); return; }
 	const int32 Want = Hs > (MxTier == 3 ? 6.5f : 7.5f) ? 3 : Hs > (MxTier >= 2 ? 0.6f : 1.0f) ? 2 : 0;
 	MxTierT += DeltaTime;
 	if (Want != MxTier && MxTierT > 0.2f) { MxTier = Want; MxTierT = 0.f; }

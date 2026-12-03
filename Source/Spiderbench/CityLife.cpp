@@ -188,6 +188,8 @@ bool ACityLife::SetupCitySampleVehicles()
 		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, FName(*Name));
 		C->SetStaticMesh(SM);
 		C->SetMobility(EComponentMobility::Movable);
+		C->SetHasPerInstancePrevTransforms(true);   // motion vectors: without them TSR smears every moving car
+		C->SetCanEverAffectNavigation(false);
 		if (bCollide)
 		{   // he can land on the roofs (box collision per body, Tools/prep_csv_vehicles.py)
 			C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
@@ -283,6 +285,8 @@ void ACityLife::SetupVehicles()
 		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, FName(*FString::Printf(TEXT("Veh_%s"), Def.Name)));
 		C->SetStaticMesh(SM);
 		C->SetMobility(EComponentMobility::Movable);
+		C->SetHasPerInstancePrevTransforms(true);   // motion vectors: without them TSR smears every moving car
+		C->SetCanEverAffectNavigation(false);
 		C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);   // he can land on the roofs (box collision per model)
 		C->SetCollisionObjectType(ECC_WorldDynamic);
 		C->SetCollisionResponseToAllChannels(ECR_Ignore);
@@ -351,6 +355,7 @@ void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 		C.V = C.V0 * 0.6f;
 		C.Next = FMath::RandRange(0, L.Out.Num() - 1);
 		C.Pos = Pos; C.Yaw = FMath::RadiansToDegrees(FMath::Atan2(L.D.Y, L.D.X));
+		C.bTeleport = true;
 		return;
 	}
 }
@@ -526,15 +531,22 @@ void ACityLife::StepCars(float Dt)
 		}
 		else C.Pos = ConnPos(Lanes[C.Lane].Out[C.Conn], C.S, C.Yaw);
 		const FTransform CarT(FRotator(0.f, C.Yaw, 0.f), C.Pos + FVector(0, 0, ModelLift[C.Model]));
-		Models[C.Model]->UpdateInstanceTransform(C.Inst, CarT, true, false, true);
+		const bool bJump = C.bTeleport; C.bTeleport = false;
+		auto Move = [bJump](UInstancedStaticMeshComponent* Ism, int32 Idx, const FTransform& NewT)
+		{   // last frame's transform goes in as the previous one (the velocity TSR reprojects with); a respawn has none
+			FTransform Old = NewT;
+			if (!bJump) Ism->GetInstanceTransform(Idx, Old, true);
+			Ism->BatchUpdateInstancesTransforms(Idx, TArray<FTransform>{ NewT }, TArray<FTransform>{ Old }, true, false, false);
+		};
+		Move(Models[C.Model], C.Inst, CarT);
 		if (ModelType[C.Model] >= 0)
 		{   // City Sample car: glass / brakes ride with the body, each wheel rolls about its own hub
 			const FVehType& T = Types[ModelType[C.Model]];
-			for (UInstancedStaticMeshComponent* P : T.Rigid) P->UpdateInstanceTransform(C.PartInst, CarT, true, false, true);
+			for (UInstancedStaticMeshComponent* P : T.Rigid) Move(P, C.PartInst, CarT);
 			if (C.V > 1.f) C.Spin = FMath::Fmod(C.Spin + C.V * Dt / T.R, 2.f * PI);
 			const FTransform Roll(FQuat(FVector::YAxisVector, C.Spin));
 			for (int32 w = 0; w < 4; ++w)
-				T.Wheel[w]->UpdateInstanceTransform(C.PartInst, FTransform(-T.Hub[w]) * Roll * FTransform(T.Hub[w]) * CarT, true, false, true);
+				Move(T.Wheel[w], C.PartInst, FTransform(-T.Hub[w]) * Roll * FTransform(T.Hub[w]) * CarT);
 		}
 		else
 		{   // the browser models: camera fade and wheel spin in the material
@@ -557,8 +569,6 @@ void ACityLife::StepCars(float Dt)
 		}
 		}
 	}
-	for (UInstancedStaticMeshComponent* M : Models) M->MarkRenderStateDirty();
-	for (UInstancedStaticMeshComponent* M : PartComps) if (!Models.Contains(M)) M->MarkRenderStateDirty();
 	CamInsideFrames += bCamInside; ++LoggedFrames;
 }
 

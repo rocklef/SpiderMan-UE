@@ -53,6 +53,7 @@ private:
 		float StopT = 0.f;   // seconds standing still (gridlock breaker)
 		int32 Model = 0, Inst = 0, PartInst = -1;   // PartInst: this car's slot in its type's glass / brake / wheel meshes
 		FVector Pos = FVector::ZeroVector; float Yaw = 0.f;
+		bool bTeleport = true;   // just placed: no previous transform (no motion vector) on its next update
 	};
 	struct FLoop { FVector2D Min, Max; float Y = 0.f; };
 	struct FPed
