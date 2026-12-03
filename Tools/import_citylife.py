@@ -9,6 +9,7 @@ import unreal
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'Import')
 VEH = '/Game/CityLife/Vehicles'
 PPL = '/Game/CityLife/People'
+PROPS = '/Game/CityLife/Props'
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
 at = unreal.AssetToolsHelpers.get_asset_tools()
@@ -93,6 +94,8 @@ def vehicle_material(tex):
         eal.delete_asset(path)
     mat = at.create_asset('M_Vehicle', VEH, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property('used_with_instanced_static_meshes', True)
+    # camera fade: a car the camera is inside / against dithers out (custom data 7 = fade 0..1), like the PS5 games
+    mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
     ts = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -900, 0)
     ts.texture = tex
     uv1 = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -900, 300)
@@ -138,6 +141,14 @@ def vehicle_material(tex):
     mel.connect_material_expressions(rm, '', r, '')
     mel.connect_material_expressions(rm, '', m, '')
     mel.connect_material_property(base, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    fade = mel.create_material_expression(mat, unreal.MaterialExpressionPerInstanceCustomData, -900, 1150)
+    fade.set_editor_property('data_index', 7)
+    keep = mel.create_material_expression(mat, unreal.MaterialExpressionOneMinus, -700, 1150)
+    mel.connect_material_expressions(fade, '', keep, '')
+    dith = mel.create_material_expression(mat, unreal.MaterialExpressionMaterialFunctionCall, -500, 1150)
+    dith.set_editor_property('material_function', unreal.load_asset('/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA'))
+    mel.connect_material_expressions(keep, '', dith, '')   # its first input: the alpha threshold
+    mel.connect_material_property(dith, '', unreal.MaterialProperty.MP_OPACITY_MASK)
     mel.connect_material_property(r, '', unreal.MaterialProperty.MP_ROUGHNESS)
     mel.connect_material_property(m, '', unreal.MaterialProperty.MP_METALLIC)
     mel.connect_material_property(em, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -281,6 +292,104 @@ def people():
         eal.delete_directory(PPL + '/Anims')
 
 
+# ------------------------------------------------------------------ props
+def prop_material():
+    """M_Prop: the browser's part material for vertex-coloured props (COLOR_0 = colour, uv1.x = part id): roughness /
+    metal / glass by part, lamps and lights glow (stronger at night via MPC_City NightK)."""
+    path = PROPS + '/M_Prop'
+    if eal.does_asset_exist(path):
+        eal.delete_asset(path)
+    mat = at.create_asset('M_Prop', PROPS, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property('used_with_instanced_static_meshes', True)
+    vc = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -900, 0)
+    uv1 = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -900, 300)
+    uv1.set_editor_property('coordinate_index', 1)
+    part = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -700, 300)
+    part.set_editor_property('r', True)
+    part.set_editor_property('g', False)
+    mel.connect_material_expressions(uv1, '', part, '')
+    nk = mel.create_material_expression(mat, unreal.MaterialExpressionCollectionParameter, -900, 450)
+    nk.set_editor_property('collection', unreal.load_asset('/Game/City/MPC_City'))
+    nk.set_editor_property('parameter_name', 'NightK')
+    C3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    base = custom(mat, 'int P = (int)(Part + 0.5); float3 c = Col; if (P == 3) c = float3(0.012, 0.014, 0.016); return c;',
+                  C3, ['Col', 'Part'], -400, 0)
+    rm = custom(mat, 'int P = (int)(Part + 0.5); float r = 0.7, m = 0;\n'
+                     'if (P == 1) r = 0.32; else if (P == 2) { r = 0.28; m = 1; } else if (P == 3) r = 0.04;\n'
+                     'else if (P == 4 || P == 8) r = 0.2; else if (P == 5) r = 0.92; else if (P == 6) r = 0.55;\n'
+                     'else if (P == 7) { r = 0.08; m = 0.6; } else if (P == 9) r = 0.85; else if (P == 14) r = 0.1;\n'
+                     'else if (P >= 20) r = 0.85;\n'
+                     'return float3(r, m, 0);', C3, ['Part'], -400, 300)
+    em = custom(mat, 'int P = (int)(Part + 0.5);\n'
+                     'if (P == 4) return Col * 0.4 + float3(1.0, 0.78, 0.5) * 9.0 * NK;\n'
+                     'if (P == 7) return float3(0.12, 0.12, 0.12) + float3(1.0, 0.93, 0.8) * 7.0 * NK;\n'
+                     'if (P == 8) return Col * (0.3 + 2.2 * NK);\n'
+                     'if (P == 12) return float3(0.05, 1.0, 0.45) * 6.0;\n'
+                     'if (P == 13) return float3(0.9, 0.95, 1.0) * 4.0;\n'
+                     'if (P == 14) return Col * 3.0 * (1.0 + 1.5 * NK); if (P == 15) return Col * 0.25 * (1.0 + 1.5 * NK);\n'
+                     'return float3(0, 0, 0);', C3, ['Col', 'Part', 'NK'], -400, 550)
+    mel.connect_material_expressions(vc, '', base, 'Col')
+    mel.connect_material_expressions(part, '', base, 'Part')
+    mel.connect_material_expressions(part, '', rm, 'Part')
+    mel.connect_material_expressions(vc, '', em, 'Col')
+    mel.connect_material_expressions(part, '', em, 'Part')
+    mel.connect_material_expressions(nk, '', em, 'NK')
+    r = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -150, 300)
+    r.set_editor_property('r', True)
+    r.set_editor_property('g', False)
+    m = mel.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -150, 400)
+    m.set_editor_property('r', False)
+    m.set_editor_property('g', True)
+    mel.connect_material_expressions(rm, '', r, '')
+    mel.connect_material_expressions(rm, '', m, '')
+    mel.connect_material_property(base, '', unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(r, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.connect_material_property(m, '', unreal.MaterialProperty.MP_METALLIC)
+    mel.connect_material_property(em, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mel.recompile_material(mat)
+    eal.save_loaded_asset(mat)
+    return mat
+
+
+def props():
+    """The browser city's street props: Import/citylife/props/*.glb (exported from the browser's own builders by
+    export_props.mjs) and Import/citylife/props.glb (its Blender-built props), each a static mesh with M_Prop and a box
+    collision, in /Game/CityLife/Props."""
+    src = os.path.join(ROOT, 'citylife')
+    files = [os.path.join(src, 'props', f) for f in sorted(os.listdir(os.path.join(src, 'props'))) if f.endswith('.glb')]
+    files.append(os.path.join(src, 'props.glb'))
+    p = unreal.InterchangeGenericAssetsPipeline()
+    cm = p.get_editor_property('common_meshes_properties')
+    setp(cm, 'use_full_precision_u_vs', True)
+    setp(cm, 'recompute_normals', False)
+    setp(cm, 'vertex_color_import_option', unreal.InterchangeVertexColorImportOption.IVCIO_REPLACE)
+    mp = p.get_editor_property('mesh_pipeline')
+    setp(mp, 'build_nanite', False)
+    setp(mp, 'generate_lightmap_u_vs', False)
+    setp(mp, 'collision', False)
+    setp(p.get_editor_property('material_pipeline'), 'import_materials', False)
+    have = {str(a.asset_name) for a in reg.get_assets_by_path(PROPS, recursive=True) if a.asset_class_path.asset_name == 'StaticMesh'}
+    for f in files:
+        if os.path.basename(f) != 'props.glb' and os.path.basename(f)[:-4] in have:
+            continue
+        if os.path.basename(f) == 'props.glb' and 'hydrant' in have and 'dumpster' in have:
+            continue
+        run(f, PROPS, p)
+    mat = prop_material()
+    n = 0
+    for a in reg.get_assets_by_path(PROPS, recursive=True):
+        if a.asset_class_path.asset_name != 'StaticMesh':
+            continue
+        sm = a.get_asset()
+        sm.set_material(0, mat)
+        unreal.EditorStaticMeshLibrary.remove_collisions(sm)
+        unreal.EditorStaticMeshLibrary.add_simple_collisions(sm, unreal.ScriptCollisionShapeType.BOX)
+        eal.save_loaded_asset(sm)
+        n += 1
+    eal.save_directory(PROPS)
+    log('props: %d meshes' % n)
+
+
 if __name__ == '__main__' and os.environ.get('SB_VEH_MAT_ONLY') == '1':
     # rebuild M_Vehicle only (in place) and re-point the vehicle meshes at it
     tex = unreal.load_asset(VEH + '/T_VehicleAtlas') or [a for a in reg.get_assets_by_path(VEH, recursive=True) if a.asset_class_path.asset_name == 'Texture2D'][0].get_asset()
@@ -291,5 +400,6 @@ if __name__ == '__main__' and os.environ.get('SB_VEH_MAT_ONLY') == '1':
     log('vehicle material rebuilt')
 elif __name__ == '__main__':
     vehicles()
+    props()
     people()
     log('done')

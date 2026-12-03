@@ -47,7 +47,7 @@ private:
 	struct FCar
 	{
 		int32 Lane = 0, Conn = -1, Next = -1;   // Conn >= 0: driving the turn connector Lane.Out[Conn]
-		float S = 0.f, V = 0.f, V0 = 12.f, HalfLen = 2.5f, Spin = 0.f;
+		float S = 0.f, V = 0.f, V0 = 12.f, HalfLen = 2.5f, Spin = 0.f, Fade = 0.f;
 		int32 Model = 0, Inst = 0;
 		FVector Pos = FVector::ZeroVector; float Yaw = 0.f;
 	};
@@ -97,6 +97,9 @@ private:
 	TArray<FVector> Crossers;          // people on a crosswalk (cars yield to them)
 	TArray<bool> bFemale;          // per PeopleMeshes entry
 	TArray<float> ModelHalfLen;
+	TArray<float> ModelLift;   // cm: raises a model whose lowest point is below its pivot (tyres sinking into the road)
+	TArray<FVector> ModelExtent;   // local bounding box half size (cm), for the camera fade
+	int32 CamInsideFrames = 0, LoggedFrames = 0;
 	TArray<FVector> ModelWheel;   // front axle x, rear axle x, wheel radius (cm; measured from vehicles.glb)
 	TArray<bool> ModelBig;
 	TArray<float> ModelWeight;

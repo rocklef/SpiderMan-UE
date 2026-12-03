@@ -4,6 +4,7 @@
 #include "GreyboxCity.h"
 #include "CityLife.h"
 #include "TrailerDirector.h"
+#include "LabDirector.h"
 #include "GameFramework/PlayerStart.h"
 #include "EngineUtils.h"
 
@@ -15,6 +16,7 @@ ASpiderGameMode::ASpiderGameMode()
 
 void ASpiderGameMode::EnsureCity()
 {
+	if (FParse::Param(FCommandLine::Get(), TEXT("AssetLab"))) return;   // the white-room lab has no city
 	if (TActorIterator<AGreyboxCity>(GetWorld())) return;
 	GetWorld()->SpawnActor<AGreyboxCity>(FVector::ZeroVector, FRotator::ZeroRotator);
 }
@@ -22,6 +24,12 @@ void ASpiderGameMode::EnsureCity()
 void ASpiderGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FParse::Param(FCommandLine::Get(), TEXT("AssetLab")))
+	{   // -AssetLab (on the Greybox map): clear the map's greybox city, build the white-room lab instead
+		for (TActorIterator<AGreyboxCity> It(GetWorld()); It; ++It) It->Destroy();
+		GetWorld()->SpawnActor<ALabDirector>(FVector::ZeroVector, FRotator::ZeroRotator);
+		return;
+	}
 	// traffic + pedestrians on the imported browser city (its road network lives in Data/citylife.json)
 	if (GetWorld()->GetMapName().Contains(TEXT("City")) && !FParse::Param(FCommandLine::Get(), TEXT("NoLife")) && !TActorIterator<ACityLife>(GetWorld()))
 		GetWorld()->SpawnActor<ACityLife>(FVector::ZeroVector, FRotator::ZeroRotator);

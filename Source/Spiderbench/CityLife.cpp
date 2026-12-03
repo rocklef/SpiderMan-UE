@@ -63,7 +63,10 @@ namespace
 		return bAv ? (C < 18.f ? 2 : C < 20.f ? 1 : 0) : (C < 20.f ? 0 : C < 38.f ? 2 : 1);
 	}
 	const TCHAR* GWalk[] = {TEXT("walk_neutral_01"), TEXT("walk_stroll_01"), TEXT("walk_fast_01")};
-	const float GWalkSpeed[] = {1.35f, 1.05f, 1.75f};   // m/s each in-place clip reads as
+	// m/s each clip's feet actually travel at (Asset Lab: root travel per cycle of Microsoft's FBX clips); playing a
+	// person at any other speed makes the feet skate. Men / women differ (stride, cadence).
+	const float GWalkSpeedM[] = {1.01f, 0.69f, 1.50f}, GWalkSpeedF[] = {1.21f, 0.93f, 1.53f};
+	const float GRunSpeedM = 2.88f, GRunSpeedF = 2.77f;
 }
 
 ACityLife::ACityLife()
@@ -181,12 +184,15 @@ void ACityLife::SetupVehicles()
 		C->SetCollisionObjectType(ECC_WorldDynamic);
 		C->SetCollisionResponseToAllChannels(ECR_Ignore);
 		C->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
-		C->NumCustomDataFloats = 7;   // paint rgb, wheel spin angle, front / rear axle x, wheel radius
+		C->NumCustomDataFloats = 8;   // paint rgb, wheel spin angle, front / rear axle x, wheel radius, camera fade
 		C->SetCullDistances(0, 45000);
 		C->SetupAttachment(Root);
 		C->RegisterComponent();
 		Models.Add(C);
 		ModelHalfLen.Add(SM->GetBounds().BoxExtent.X / 100.f);
+		ModelLift.Add(FMath::Max(0.f, -SM->GetBoundingBox().Min.Z));   // Asset Lab: bus / tour bus 8.1 cm, truck 6.2 cm below the road
+		ModelExtent.Add(SM->GetBoundingBox().GetExtent());
+		ModelExtent.Last().Z = SM->GetBoundingBox().Max.Z;   // from the road (z 0) to the roof
 		ModelWheel.Add(WheelFor(Def.Name));
 		ModelBig.Add(Def.bBigOnly);
 		WSum += Def.W;
@@ -223,7 +229,7 @@ void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 			C.Inst = Models[M]->AddInstance(FTransform(Pos), true);
 			const FLinearColor Paint = PaintFor(Models[M]->GetStaticMesh()->GetName());
 			const FVector Wh = ModelWheel[M];
-			Models[M]->SetCustomData(C.Inst, {Paint.R, Paint.G, Paint.B, 0.f, (float)Wh.X, (float)Wh.Y, (float)Wh.Z});
+			Models[M]->SetCustomData(C.Inst, {Paint.R, Paint.G, Paint.B, 0.f, (float)Wh.X, (float)Wh.Y, (float)Wh.Z, 0.f});
 			C.HalfLen = ModelHalfLen[M];
 		}
 		C.Lane = Li; C.Conn = -1; C.S = S;
@@ -293,6 +299,9 @@ void ACityLife::StepCars(float Dt)
 	};
 	const FVector Player = PlayerLoc();
 	const float AMax = 160.f, BComf = 250.f, S0 = 250.f, THead = 1.3f;
+	const APlayerCameraManager* CamMgr = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0);
+	const FVector CamLoc = CamMgr ? CamMgr->GetCameraLocation() : FVector(0, 0, -1e7);
+	bool bCamInside = false;
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
 		FCar& C = Cars[i];
@@ -345,6 +354,12 @@ void ACityLife::StepCars(float Dt)
 			const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(C.Yaw)), FMath::Sin(FMath::DegreesToRadians(C.Yaw)));
 			const float Ahead = Rel.X * Fwd.X + Rel.Y * Fwd.Y, Side = FMath::Abs(Rel.X * Fwd.Y - Rel.Y * Fwd.X);
 			if (Rel.Z < 300.f && Ahead > 0.f && Ahead < 3000.f && Side < 180.f && Ahead - H - 80.f < Gap) { Gap = Ahead - H - 80.f; VL = 0.f; }
+			if (CamLoc.Z < 600.f)
+			{   // the camera at street level (behind him in the road): brake for it too, never drive through the lens
+				const FVector R3 = CamLoc - C.Pos;
+				const float A3 = R3.X * Fwd.X + R3.Y * Fwd.Y, S3 = FMath::Abs(R3.X * Fwd.Y - R3.Y * Fwd.X);
+				if (A3 > 0.f && A3 < 3000.f && S3 < ModelExtent[C.Model].Y + 120.f && A3 - H - 200.f < Gap) { Gap = A3 - H - 200.f; VL = 0.f; }
+			}
 			for (const FVector& X : Crossers)
 			{   // people on a crosswalk
 				const FVector R2 = X - C.Pos;
@@ -382,7 +397,19 @@ void ACityLife::StepCars(float Dt)
 			C.Yaw = FMath::RadiansToDegrees(FMath::Atan2(N.D.Y, N.D.X));
 		}
 		else C.Pos = ConnPos(Lanes[C.Lane].Out[C.Conn], C.S, C.Yaw);
-		Models[C.Model]->UpdateInstanceTransform(C.Inst, FTransform(FRotator(0.f, C.Yaw, 0.f), C.Pos), true, false, true);
+		Models[C.Model]->UpdateInstanceTransform(C.Inst, FTransform(FRotator(0.f, C.Yaw, 0.f), C.Pos + FVector(0, 0, ModelLift[C.Model])), true, false, true);
+		{   // camera fade: is the camera inside this car's box (+40 cm)? then dither it out, else back in (0.2 s)
+			const FVector Lc = FRotator(0.f, C.Yaw, 0.f).UnrotateVector(CamLoc - C.Pos);
+			const FVector E = ModelExtent[C.Model];
+			const bool bIn = FMath::Abs(Lc.X) < E.X + 40.f && FMath::Abs(Lc.Y) < E.Y + 40.f && Lc.Z > -40.f && Lc.Z < E.Z + 40.f;
+			bCamInside |= FMath::Abs(Lc.X) < E.X && FMath::Abs(Lc.Y) < E.Y && Lc.Z > 0.f && Lc.Z < E.Z;
+			const float Want = bIn ? 1.f : 0.f;
+			if (Want != C.Fade || C.Fade > 0.f)
+			{
+				C.Fade = FMath::FInterpConstantTo(C.Fade, Want, Dt, 5.f);
+				Models[C.Model]->SetCustomDataValue(C.Inst, 7, C.Fade, false);
+			}
+		}
 		if (ModelWheel[C.Model].Z > 0.f && C.V > 1.f)
 		{   // wheels roll with the distance driven
 			C.Spin = FMath::Fmod(C.Spin + C.V * Dt / ModelWheel[C.Model].Z, 2.f * PI);
@@ -390,6 +417,7 @@ void ACityLife::StepCars(float Dt)
 		}
 	}
 	for (UInstancedStaticMeshComponent* M : Models) M->MarkRenderStateDirty();
+	CamInsideFrames += bCamInside; ++LoggedFrames;
 }
 
 // ------------------------------------------------------------------ pedestrians
@@ -446,6 +474,8 @@ void ACityLife::SetupPeople()
 	for (const FAssetData& A : Found)
 	{
 		if (A.AssetClassPath != USkeletalMesh::StaticClass()->GetClassPathName()) continue;
+		// only Microsoft's original FBX people (<avatar>/fbx): the GLB conversion twists heads and waists (Asset Lab)
+		if (!A.PackagePath.ToString().EndsWith(TEXT("/fbx"))) continue;
 		if (USkeletalMesh* SK = Cast<USkeletalMesh>(A.GetAsset()))
 		{
 			PeopleMeshes.Add(SK);
@@ -455,10 +485,9 @@ void ACityLife::SetupPeople()
 	// each avatar has its own copy of the clips (<avatar>/Anims): 4 walks then 3 idles per mesh, its own sex's set
 	for (int32 Mi = 0; Mi < PeopleMeshes.Num(); ++Mi)
 	{
-		const FString Dir = FPaths::GetPath(PeopleMeshes[Mi]->GetPackage()->GetName());   // .../<avatar>/<avatar>/SkeletalMeshes
-		const FString Avatar = FPaths::GetCleanFilename(FPaths::GetPath(FPaths::GetPath(Dir)));
+		const FString Dir = FPaths::GetPath(PeopleMeshes[Mi]->GetPackage()->GetName());   // .../<avatar>/fbx
 		const TCHAR* Sx = bFemale[Mi] ? TEXT("f_") : TEXT("m_");
-		auto Anim = [&](const FString& N) { return LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/CityLife/People/%s/Anims/A_%s.A_%s"), *Avatar, *N, *N)); };
+		auto Anim = [&](const FString& N) { return LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/Anims/A_%s.A_%s"), *Dir, *N, *N)); };
 		for (const TCHAR* W : GWalk) WalkM.Add(Anim(FString(Sx) + W));
 		static const TCHAR* IdF[] = {TEXT("f_idle_neutral_01"), TEXT("f_cell_phone_textmessage"), TEXT("f_idle_look_around_01")};
 		static const TCHAR* IdM[] = {TEXT("m_idle_neutral_01"), TEXT("m_cell_phone_talk_01"), TEXT("m_idle_waiting_01")};
@@ -533,8 +562,10 @@ void ACityLife::SetGait(FPed& P, bool bRun)
 	if (!A) A = WalkM[P.Mesh * 3];
 	if (!A) return;
 	P.Comp->PlayAnimation(A, true);
-	P.Comp->SetPlayRate(bRun ? 1.f : P.BaseSpeed / (GWalkSpeed[P.Walk] * 100.f));
-	P.Speed = bRun ? 330.f : P.BaseSpeed;
+	const bool bF = bFemale.IsValidIndex(P.Mesh) && bFemale[P.Mesh];
+	const float Clip = (bF ? GWalkSpeedF : GWalkSpeedM)[P.Walk] * 100.f;
+	P.Comp->SetPlayRate(bRun ? 1.f : P.BaseSpeed / Clip);
+	P.Speed = bRun ? (bF ? GRunSpeedF : GRunSpeedM) * 100.f : P.BaseSpeed;
 }
 
 void ACityLife::PlacePed(FPed& P, const FVector& Around, bool bAnywhere)
@@ -573,9 +604,10 @@ void ACityLife::PlacePed(FPed& P, const FVector& Around, bool bAnywhere)
 			UAnimSequence* A = WalkM[Mi * 3 + W];
 			if (!A) A = WalkM[Mi * 3];
 			if (!A) return;
-			P.Speed = P.BaseSpeed = GWalkSpeed[W] * FMath::FRandRange(0.92f, 1.08f) * 100.f;
+			const float Clip = (bFemale[Mi] ? GWalkSpeedF : GWalkSpeedM)[W] * 100.f;
+			P.Speed = P.BaseSpeed = Clip * FMath::FRandRange(0.92f, 1.08f);   // a little variety; the play rate follows, so feet stay planted
 			P.Comp->PlayAnimation(A, true);
-			P.Comp->SetPlayRate(P.Speed / (GWalkSpeed[W] * 100.f));
+			P.Comp->SetPlayRate(P.Speed / Clip);
 			P.Comp->SetPosition(FMath::FRand() * A->GetPlayLength(), false);
 		}
 		return;
@@ -676,7 +708,7 @@ void ACityLife::Tick(float DeltaTime)
 		const FVector Pl = PlayerLoc();
 		int32 NearPeds = 0, Crossing = 0, Fleeing = 0;
 		for (const FPed& P : Peds) { Crossing += P.bCross; Fleeing += P.FleeT > 0.f; }
-		if (bDbg) UE_LOG(LogTemp, Display, TEXT("SB_LIFE peds crossing=%d fleeing=%d"), Crossing, Fleeing);
+		if (bDbg) UE_LOG(LogTemp, Display, TEXT("SB_LIFE peds crossing=%d fleeing=%d | camera inside a car %d of %d frames"), Crossing, Fleeing, CamInsideFrames, LoggedFrames);
 		for (const FPed& P : Peds) if (P.Comp && FVector::Dist2D(P.Comp->GetComponentLocation(), Pl) < 6000.f) ++NearPeds;
 		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d overlaps=%d meanV=%.1f m/s peds=%d (within 60 m: %d)"),
 			Time, Cars.Num(), Moving, Overlaps, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, Peds.Num(), NearPeds);
