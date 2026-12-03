@@ -9,12 +9,17 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
 
 namespace { constexpr float M = 100.f; }
 
 AGreyboxCity::AGreyboxCity()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;   // the time-of-day clock
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Grid(TEXT("/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial"));
@@ -53,6 +58,17 @@ AGreyboxCity::AGreyboxCity()
 	Sun->SetTemperature(5600.f);
 	Sun->SetAtmosphereSunLight(true);
 
+	// moonlight: a dim cool second light that takes over when the sun is down (no atmosphere sun disc)
+	Moon = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Moon"));
+	Moon->SetupAttachment(Root);
+	Moon->SetMobility(EComponentMobility::Movable);
+	Moon->SetRelativeRotation(FRotator(-38.f, 60.f, 0.f));
+	Moon->SetIntensity(0.f);
+	Moon->SetUseTemperature(true);
+	Moon->SetTemperature(9000.f);
+	Moon->SetAtmosphereSunLight(false);
+	Moon->SetCastShadows(true);
+
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetupAttachment(Root);
 	SkyLight->SetMobility(EComponentMobility::Movable);
@@ -75,6 +91,49 @@ AGreyboxCity::AGreyboxCity()
 	PP.bOverride_ColorSaturation = true; PP.ColorSaturation = FVector4(1.12f, 1.12f, 1.12f, 1.f);
 	PP.bOverride_ColorContrast = true;   PP.ColorContrast = FVector4(1.08f, 1.08f, 1.08f, 1.f);
 	PP.bOverride_WhiteTemp = true;       PP.WhiteTemp = 6900.f;
+}
+
+void AGreyboxCity::BeginPlay()
+{
+	Super::BeginPlay();
+	FParse::Value(FCommandLine::Get(), TEXT("TimeOfDay="), Hour);
+	FParse::Value(FCommandLine::Get(), TEXT("DayCycle="), DayMinutes);
+	NightMPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/City/MPC_City.MPC_City"));
+	ApplyTime();
+}
+
+void AGreyboxCity::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (DayMinutes > 0.f) Hour += DeltaTime * 24.f / (DayMinutes * 60.f);
+	if (const APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+		if (PC->WasInputKeyJustPressed(EKeys::T)) Hour += 2.f;   // jump the clock to see dusk / night
+	Hour = FMath::Fmod(Hour + 24.f, 24.f);
+	ApplyTime();
+}
+
+void AGreyboxCity::ApplyTime()
+{
+	// the sun's arc: up at 6, highest (~64 deg) at noon, down at 18, swinging east -> west; 15:00 = the original look
+	const float DayF = (Hour - 6.f) / 12.f;   // 0 sunrise .. 1 sunset
+	const float Elev = 64.f * FMath::Sin(PI * DayF);   // negative at night
+	Sun->SetRelativeRotation(FRotator(-Elev, -110.f + (Hour - 15.f) * 15.f, 0.f));
+	const float Up = FMath::Clamp(Elev / 12.f, 0.f, 1.f);   // fades in over the first 12 deg
+	Sun->SetIntensity(10.f * Up);
+	Sun->SetTemperature(FMath::Lerp(3300.f, 5600.f, FMath::Clamp(Elev / 30.f, 0.f, 1.f)));   // warm low sun
+	Sun->SetVisibility(Elev > -2.f);
+	// night: 0 by day, 1 once the sun is 8 deg under the horizon
+	const float Night = FMath::Clamp((2.f - Elev) / 10.f, 0.f, 1.f);
+	Moon->SetIntensity(1.2f * Night);
+	Moon->SetVisibility(Night > 0.01f);
+	SkyLight->SetIntensity(FMath::Lerp(1.f, 0.85f, Night));
+	// exposure: don't let auto exposure turn the night into a grey day (EV100 floor), city lights then read
+	FPostProcessSettings& PP = Grade->Settings;
+	PP.bOverride_AutoExposureMinBrightness = true;
+	PP.AutoExposureMinBrightness = FMath::Lerp(-4.f, -2.6f, Night);
+	PP.bOverride_WhiteTemp = true;
+	PP.WhiteTemp = FMath::Lerp(6900.f, 7800.f, Night);   // cooler night grade
+	if (NightMPC) UKismetMaterialLibrary::SetScalarParameterValue(this, NightMPC, FName(TEXT("NightK")), Night);
 }
 
 void AGreyboxCity::OnConstruction(const FTransform& Transform)

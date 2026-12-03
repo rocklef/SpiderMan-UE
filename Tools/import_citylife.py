@@ -114,9 +114,14 @@ def vehicle_material(tex):
                      'else if (P == 7) { r = 0.08; m = 0.6; } else if (P == 9) r = 0.85; else if (P == 15) r = 0.3;\n'
                      'return float3(r, m, 0);', C3, ['Part'], -400, 300)
     em = custom(mat, 'int P = (int)(Part + 0.5);\n'
-                     'if (P == 4) return Col * 0.4; if (P == 7) return float3(0.12, 0.12, 0.12);\n'
-                     'if (P == 8) return Col * 0.3; if (P == 15) return Col * 0.25; return float3(0, 0, 0);',
-                C3, ['Col', 'Part'], -400, 550)
+                     'if (P == 4) return Col * 0.4 + float3(1.0, 0.78, 0.5) * 9.0 * NK;\n'
+                     'if (P == 7) return float3(0.12, 0.12, 0.12) + float3(1.0, 0.93, 0.8) * 7.0 * NK;\n'
+                     'if (P == 8) return Col * (0.3 + 2.2 * NK); if (P == 15) return Col * 0.25 * (1.0 + 1.5 * NK); return float3(0, 0, 0);',
+                C3, ['Col', 'Part', 'NK'], -400, 550)
+    nk = mel.create_material_expression(mat, unreal.MaterialExpressionCollectionParameter, -900, 700)   # night (MPC_City)
+    nk.set_editor_property('collection', unreal.load_asset('/Game/City/MPC_City'))
+    nk.set_editor_property('parameter_name', 'NightK')
+    mel.connect_material_expressions(nk, '', em, 'NK')
     mel.connect_material_expressions(ts, 'RGB', base, 'Col')
     mel.connect_material_expressions(part, '', base, 'Part')
     mel.connect_material_expressions(tint, '', base, 'Tint')

@@ -161,7 +161,7 @@ G.vFac = UV0; G.vF = F; G.vS = S; G.vW = W; G.vTint = Tint;
 float xp = floor(X.y + 0.5), xd = floor(xp / 100.0 + 1e-3), xr = xp - 100.0 * xd, xg = floor(xr / 10.0 + 1e-3);
 G.vX = float4(X.x, xr - 10.0 * xg, xg, xd / 100.0);      // (resid, lintel, glass, depth) unpacked from TEXCOORD_7
 G.vWPos = t_wp; G.cameraPosition = t_cp; G.vWN = t_n;
-G.uInteriorGain = 0.5; G.uShopGain = 0.7; G.uNightK = 0.0; G.uDnTime = Time;
+G.uInteriorGain = 0.5; G.uShopGain = 0.7; G.uNightK = NightK; G.uDnTime = Time;
 Surf FS = G.facade(TEXA);
 float3 Nw = t_n;
 float3 Tw = Nw.y > 0.5 ? float3(1.0, 0.0, 0.0) : (Nw.y < -0.5 ? float3(1.0, 0.0, 0.0) : normalize(cross(float3(0.0, 1.0, 0.0), Nw)));
@@ -230,6 +230,27 @@ def finish(m, c, props):
     return m
 
 
+def night_collection():
+    """MPC_City: NightK (0 day .. 1 night), driven every frame by AGreyboxCity's time of day."""
+    path = DST + '/MPC_City'
+    mpc = unreal.load_asset(path)
+    if mpc is None:
+        mpc = at.create_asset('MPC_City', DST, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    p = unreal.CollectionScalarParameter()
+    p.set_editor_property('parameter_name', 'NightK')
+    p.set_editor_property('default_value', 0.0)
+    mpc.set_editor_property('scalar_parameters', [p])
+    eal.save_loaded_asset(mpc)
+    return mpc
+
+
+def night_input(m, y):
+    e = expr(m, unreal.MaterialExpressionCollectionParameter, -1400, y)
+    e.set_editor_property('collection', night_collection())
+    e.set_editor_property('parameter_name', 'NightK')
+    return e
+
+
 def facade_material(T):
     m = material('M_Facade')
     vc = expr(m, unreal.MaterialExpressionVertexColor, -1400, 700)
@@ -239,7 +260,7 @@ def facade_material(T):
     time = expr(m, unreal.MaterialExpressionTime, -1400, 800)
     ins = [('UV0', uv(m, 0, 0)), ('F', append(m, uv(m, 1, 60), uv(m, 2, 120), 90)),
            ('S', append(m, uv(m, 3, 180), uv(m, 4, 240), 210)), ('W', append(m, uv(m, 5, 300), uv(m, 6, 360), 330)),
-           ('X', uv(m, 7, 420)), ('Tint', tint), ('Time', time)] + common_inputs(m)
+           ('X', uv(m, 7, 420)), ('Tint', tint), ('Time', time), ('NightK', night_input(m, 860))] + common_inputs(m)
     if DEBUG:
         ins.append(('SP', expr(m, unreal.MaterialExpressionScreenPosition, -1400, 1500)))
     for i, k in enumerate(['tWallC', 'tWallN', 'tWallH', 'tDetail', 'tInterior', 'tSigns', 'tNoise']):

@@ -21,5 +21,8 @@ private:
 	float T = 0.f, BestA = 0.f, Pop = 1.f;
 	FVector LastBest = FVector::ZeroVector;
 	double LastTime = 0.0;
-	FString BuildStamp;   // the game module's build time, bottom-left (and SB_BUILD in the log)
+	FString BuildStamp;
+	float Veil = 1.f, VeilT = 0.f;   // startup black veil
+	int32 Smooth = 0;
+	bool bVeilDone = false;   // the game module's build time, bottom-left (and SB_BUILD in the log)
 };

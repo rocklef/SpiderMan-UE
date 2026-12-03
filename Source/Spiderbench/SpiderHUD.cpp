@@ -1,5 +1,6 @@
 #include "SpiderHUD.h"
 #include "Misc/CommandLine.h"
+#include "Misc/App.h"
 #include "SpiderCharacter.h"
 #include "SpiderMovementComponent.h"
 #include "Engine/Canvas.h"
@@ -48,6 +49,16 @@ void ASpiderHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	if (FParse::Param(FCommandLine::Get(), TEXT("Cinematic"))) return;   // clean frames for video capture
+	if (Canvas && Veil > 0.f)
+	{   // startup: black until 20 smooth frames in a row (the first second's shader / streaming hitches stay hidden),
+		// then a 0.4 s fade in; never longer than 4 s
+		const float RealDt = FApp::GetDeltaTime();
+		VeilT += RealDt;
+		Smooth = RealDt < 1.f / 45.f ? Smooth + 1 : 0;
+		if (Smooth >= 20 || VeilT > 4.f) bVeilDone = true;
+		if (bVeilDone) Veil = FMath::Max(0.f, Veil - RealDt / 0.4f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, Veil), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+	}
 	if (Canvas && !BuildStamp.IsEmpty())
 		DrawText(BuildStamp, FLinearColor(1.f, 1.f, 1.f, 0.55f), 12.f, Canvas->ClipY - 24.f, GEngine ? GEngine->GetSmallFont() : nullptr, 1.f);
 	APlayerController* PC = GetOwningPlayerController();
