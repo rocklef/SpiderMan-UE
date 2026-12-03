@@ -6,6 +6,7 @@
 #include "Animation/AnimSequence.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Kismet/GameplayStatics.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -209,7 +210,7 @@ void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 		const float S = FMath::FRandRange(300.f, FMath::Max(400.f, L.Stop - 600.f));
 		const FVector Pos = LanePos(L, S);
 		const float D = FVector::Dist2D(Pos, Around);
-		if (D > CarRadius || (!bAnywhere && D < CarRadius * 0.45f)) continue;
+		if (D > CarRadius || (!bAnywhere && (D < CarRadius * 0.45f || InView(Pos, CarRadius * 1.3f)))) continue;
 		bool bFree = true;
 		for (const FCar& O : Cars) if (&O != &C && O.Model >= 0 && O.Conn < 0 && O.Lane == Li && FMath::Abs(O.S - S) < 1400.f) { bFree = false; break; }
 		if (!bFree) continue;
@@ -344,6 +345,12 @@ void ACityLife::StepCars(float Dt)
 			const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(C.Yaw)), FMath::Sin(FMath::DegreesToRadians(C.Yaw)));
 			const float Ahead = Rel.X * Fwd.X + Rel.Y * Fwd.Y, Side = FMath::Abs(Rel.X * Fwd.Y - Rel.Y * Fwd.X);
 			if (Rel.Z < 300.f && Ahead > 0.f && Ahead < 3000.f && Side < 180.f && Ahead - H - 80.f < Gap) { Gap = Ahead - H - 80.f; VL = 0.f; }
+			for (const FVector& X : Crossers)
+			{   // people on a crosswalk
+				const FVector R2 = X - C.Pos;
+				const float A2 = R2.X * Fwd.X + R2.Y * Fwd.Y, S2 = FMath::Abs(R2.X * Fwd.Y - R2.Y * Fwd.X);
+				if (A2 > 0.f && A2 < 2500.f && S2 < 220.f && A2 - H - 150.f < Gap) { Gap = A2 - H - 150.f; VL = 0.f; }
+			}
 		}
 		// IDM
 		const float SStar = S0 + C.V * THead + C.V * (C.V - VL) / (2.f * FMath::Sqrt(AMax * BComf));
@@ -410,6 +417,22 @@ void ACityLife::ValidateLoops()
 	}
 	UE_LOG(LogTemp, Display, TEXT("SB_LIFE sidewalk loops valid %d of %d"), Good.Num(), Loops.Num());
 	Loops = MoveTemp(Good);
+	// crossings: a corner of one block faces a corner of the next block straight across a street (10-45 m)
+	Neigh.SetNum(Loops.Num() * 4);
+	auto CornerPos = [](const FLoop& L, int32 K) { return K == 0 ? L.Min : K == 1 ? FVector2D(L.Max.X, L.Min.Y) : K == 2 ? L.Max : FVector2D(L.Min.X, L.Max.Y); };
+	int32 Links = 0;
+	for (int32 i = 0; i < Loops.Num(); ++i) for (int32 k = 0; k < 4; ++k)
+	{
+		const FVector2D A = CornerPos(Loops[i], k);
+		for (int32 j = 0; j < Loops.Num(); ++j) if (j != i) for (int32 m = 0; m < 4; ++m)
+		{
+			const FVector2D D = CornerPos(Loops[j], m) - A;
+			const bool bX = FMath::Abs(D.Y) < 300.f && FMath::Abs(D.X) > 1000.f && FMath::Abs(D.X) < 4500.f;
+			const bool bY = FMath::Abs(D.X) < 300.f && FMath::Abs(D.Y) > 1000.f && FMath::Abs(D.Y) < 4500.f;
+			if (bX || bY) { Neigh[i * 4 + k].Add(FIntPoint(j, m)); ++Links; }
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("SB_LIFE crosswalk links %d"), Links);
 }
 
 void ACityLife::SetupPeople()
@@ -440,6 +463,7 @@ void ACityLife::SetupPeople()
 		static const TCHAR* IdF[] = {TEXT("f_idle_neutral_01"), TEXT("f_cell_phone_textmessage"), TEXT("f_idle_look_around_01")};
 		static const TCHAR* IdM[] = {TEXT("m_idle_neutral_01"), TEXT("m_cell_phone_talk_01"), TEXT("m_idle_waiting_01")};
 		for (int32 k = 0; k < 3; ++k) IdleM.Add(Anim(bFemale[Mi] ? IdF[k] : IdM[k]));
+		RunM.Add(Anim(FString(Sx) + TEXT("run_neutral_01")));
 	}
 	if (!PeopleMeshes.Num() || !WalkM[0]) { UE_LOG(LogTemp, Warning, TEXT("SB_LIFE no people assets")); return; }
 	Peds.SetNum(NumPeds);
@@ -486,6 +510,33 @@ bool ACityLife::SampleShopfront(int32 I, float F, float Lat, FVector& OutPos, FV
 	return true;
 }
 
+float ACityLife::CornerU(const FLoop& L, int32 K) const
+{
+	const float W = L.Max.X - L.Min.X, Hh = L.Max.Y - L.Min.Y;
+	return K == 0 ? 0.f : K == 1 ? W : K == 2 ? W + Hh : 2.f * W + Hh;
+}
+
+bool ACityLife::InView(const FVector& P, float MaxDist) const
+{
+	// spawns and respawns happen out of the camera's sight (no pop-in): inside the view cone and closer than MaxDist = seen
+	const APlayerCameraManager* Cm = UGameplayStatics::GetPlayerCameraManager(GetWorld(), 0);
+	if (!Cm) return false;
+	const FVector To = P - Cm->GetCameraLocation();
+	if (To.Size() > MaxDist) return false;
+	const float HalfFov = FMath::DegreesToRadians(FMath::Min(Cm->GetFOVAngle() * 0.5f + 12.f, 89.f));
+	return FVector::DotProduct(To.GetSafeNormal(), Cm->GetCameraRotation().Vector()) > FMath::Cos(HalfFov);
+}
+
+void ACityLife::SetGait(FPed& P, bool bRun)
+{
+	UAnimSequence* A = bRun ? RunM[P.Mesh] : WalkM[P.Mesh * 3 + P.Walk];
+	if (!A) A = WalkM[P.Mesh * 3];
+	if (!A) return;
+	P.Comp->PlayAnimation(A, true);
+	P.Comp->SetPlayRate(bRun ? 1.f : P.BaseSpeed / (GWalkSpeed[P.Walk] * 100.f));
+	P.Speed = bRun ? 330.f : P.BaseSpeed;
+}
+
 void ACityLife::PlacePed(FPed& P, const FVector& Around, bool bAnywhere)
 {
 	for (int32 Try = 0; Try < 60; ++Try)
@@ -497,13 +548,15 @@ void ACityLife::PlacePed(FPed& P, const FVector& Around, bool bAnywhere)
 		float Yaw;
 		const FVector Pos = LoopPos(L, U, 0.f, Yaw);
 		const float D = FVector::Dist2D(Pos, Around);
-		if (D > PedRadius || (!bAnywhere && D < PedRadius * 0.5f)) continue;
-		P.Loop = Li; P.U = U;
+		if (D > PedRadius || (!bAnywhere && (D < PedRadius * 0.5f || InView(Pos, PedRadius * 1.3f)))) continue;
+		P.Loop = Li; P.U = U; P.bCross = false; P.FleeT = 0.f;
 		P.Dir = FMath::RandBool() ? 1.f : -1.f;
 		P.Lat = FMath::FRandRange(-110.f, 110.f);
 		P.bIdle = FMath::FRand() < 0.18f;
 		const int32 Mi = FMath::RandRange(0, PeopleMeshes.Num() - 1);
+		P.Mesh = Mi;
 		P.Comp->SetSkeletalMesh(PeopleMeshes[Mi]);
+		P.Comp->SetWorldScale3D(FVector(FMath::FRandRange(0.93f, 1.07f)));   // height variety
 		if (P.bIdle)
 		{
 			UAnimSequence* A = IdleM[Mi * 3 + FMath::RandRange(0, 2)];
@@ -516,10 +569,11 @@ void ACityLife::PlacePed(FPed& P, const FVector& Around, bool bAnywhere)
 		else
 		{
 			const int32 W = FMath::RandRange(0, 2);
+			P.Walk = W;
 			UAnimSequence* A = WalkM[Mi * 3 + W];
 			if (!A) A = WalkM[Mi * 3];
 			if (!A) return;
-			P.Speed = GWalkSpeed[W] * FMath::FRandRange(0.92f, 1.08f) * 100.f;
+			P.Speed = P.BaseSpeed = GWalkSpeed[W] * FMath::FRandRange(0.92f, 1.08f) * 100.f;
 			P.Comp->PlayAnimation(A, true);
 			P.Comp->SetPlayRate(P.Speed / (GWalkSpeed[W] * 100.f));
 			P.Comp->SetPosition(FMath::FRand() * A->GetPlayLength(), false);
@@ -532,13 +586,61 @@ void ACityLife::StepPeds(float Dt)
 {
 	if (!Loops.Num() || !PeopleMeshes.Num()) return;
 	const FVector Player = PlayerLoc();
+	Crossers.Reset();
+	static float StartleR = -1.f;
+	if (StartleR < 0.f) { StartleR = 600.f; FParse::Value(FCommandLine::Get(), TEXT("StartleR="), StartleR); }   // -StartleR=<cm>: test override
 	for (FPed& P : Peds)
 	{
 		if (!P.Comp) continue;
+		const FLoop& L = Loops[P.Loop];
 		float Yaw;
-		FVector Pos = LoopPos(Loops[P.Loop], P.U, P.Lat, Yaw);
-		if (FVector::Dist2D(Pos, Player) > PedRadius * 1.2f) { PlacePed(P, Player, false); Pos = LoopPos(Loops[P.Loop], P.U, P.Lat, Yaw); }
+		FVector Pos = P.bCross ? FMath::Lerp(P.CrossA, P.CrossB, FMath::Clamp(P.CrossT / FMath::Max(FVector::Dist2D(P.CrossA, P.CrossB), 1.f), 0.f, 1.f))
+		                       : LoopPos(L, P.U, P.Lat, Yaw);
+		if (FVector::Dist2D(Pos, Player) > PedRadius * 1.2f && !InView(Pos, PedRadius * 1.3f)) { PlacePed(P, Player, false); continue; }
+
+		// Spider-Man close by at street level: startle and run off along the sidewalk, away from him
+		if (!P.bCross && P.FleeT <= 0.f && FVector::Dist2D(Pos, Player) < StartleR && FMath::Abs(Player.Z - Pos.Z) < 400.f)
+		{
+			float Y0; LoopPos(L, P.U, 0.f, Y0);
+			const FVector Tan = FRotator(0.f, Y0, 0.f).Vector();
+			P.Dir = FVector::DotProduct(Tan, Pos - Player) >= 0.f ? 1.f : -1.f;
+			P.FleeT = 2.5f; P.bIdle = false;
+			SetGait(P, true);
+		}
+		if (P.FleeT > 0.f) { P.FleeT -= Dt; if (P.FleeT <= 0.f) { if (P.BaseSpeed <= 0.f) P.BaseSpeed = 130.f; SetGait(P, false); } }
+
+		if (P.bCross)
+		{   // on the crosswalk: straight across to the facing corner, then on round the next block
+			const float Len = FVector::Dist2D(P.CrossA, P.CrossB);
+			P.CrossT += P.Speed * Dt;
+			Crossers.Add(Pos);
+			Yaw = FMath::RadiansToDegrees(FMath::Atan2(P.CrossB.Y - P.CrossA.Y, P.CrossB.X - P.CrossA.X));
+			if (P.CrossT >= Len) { P.bCross = false; P.Loop = P.NextLoop; P.U = P.NextU; P.Dir = FMath::RandBool() ? 1.f : -1.f; }
+			P.Comp->SetWorldLocationAndRotation(Pos, FRotator(0.f, Yaw + PedYaw, 0.f));
+			continue;
+		}
+		const float U0 = P.U;
 		P.U += P.Speed * P.Dir * Dt;
+		if (P.Speed > 0.f && P.FleeT <= 0.f && Neigh.IsValidIndex(P.Loop * 4))
+		{   // passing a corner: about a third of walkers cross the street there
+			const float Per = 2.f * ((L.Max.X - L.Min.X) + (L.Max.Y - L.Min.Y));
+			for (int32 k = 0; k < 4; ++k)
+			{
+				const float Cu = CornerU(L, k);
+				auto Wrap = [Per](float X) { return FMath::Fmod(FMath::Fmod(X, Per) + Per, Per); };
+				const float A0 = Wrap(U0 - Cu), A1 = Wrap(P.U - Cu);
+				const bool bPassed = P.Dir > 0.f ? (A1 < A0 && A0 > Per * 0.5f) : (A1 > A0 && A0 < Per * 0.5f);
+				const TArray<FIntPoint>& Nb = Neigh[P.Loop * 4 + k];
+				if (!bPassed || !Nb.Num() || FMath::FRand() > 0.35f) continue;
+				const FIntPoint T = Nb[FMath::RandRange(0, Nb.Num() - 1)];
+				float Yd;
+				P.CrossA = LoopPos(L, Cu, P.Lat, Yd);
+				P.NextLoop = T.X; P.NextU = CornerU(Loops[T.X], T.Y);
+				P.CrossB = LoopPos(Loops[T.X], P.NextU, P.Lat, Yd);
+				P.CrossT = 0.f; P.bCross = true;
+				break;
+			}
+		}
 		if (P.Dir < 0.f) Yaw += 180.f;
 		P.Comp->SetWorldLocationAndRotation(Pos, FRotator(0.f, Yaw + PedYaw, 0.f));
 	}
@@ -571,7 +673,9 @@ void ACityLife::Tick(float DeltaTime)
 		int32 Moving = 0; float VSum = 0.f;
 		for (const FCar& C : Cars) if (C.Model >= 0) { VSum += C.V; if (C.V > 50.f) ++Moving; }
 		const FVector Pl = PlayerLoc();
-		int32 NearPeds = 0;
+		int32 NearPeds = 0, Crossing = 0, Fleeing = 0;
+		for (const FPed& P : Peds) { Crossing += P.bCross; Fleeing += P.FleeT > 0.f; }
+		UE_LOG(LogTemp, Display, TEXT("SB_LIFE peds crossing=%d fleeing=%d"), Crossing, Fleeing);
 		for (const FPed& P : Peds) if (P.Comp && FVector::Dist2D(P.Comp->GetComponentLocation(), Pl) < 6000.f) ++NearPeds;
 		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d overlaps=%d meanV=%.1f m/s peds=%d (within 60 m: %d)"),
 			Time, Cars.Num(), Moving, Overlaps, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, Peds.Num(), NearPeds);

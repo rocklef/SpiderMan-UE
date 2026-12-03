@@ -56,7 +56,14 @@ private:
 	{
 		TObjectPtr<USkeletalMeshComponent> Comp = nullptr;
 		int32 Loop = 0; float U = 0.f, Dir = 1.f, Lat = 0.f, Speed = 1.3f; bool bIdle = false;
+		int32 Mesh = 0, Walk = 0; float BaseSpeed = 130.f;
+		bool bCross = false; FVector CrossA = FVector::ZeroVector, CrossB = FVector::ZeroVector; float CrossT = 0.f;
+		int32 NextLoop = 0; float NextU = 0.f;
+		float FleeT = 0.f;   // > 0: startled by Spider-Man, running away
 	};
+	float CornerU(const FLoop& L, int32 K) const;
+	bool InView(const FVector& P, float MaxDist) const;
+	void SetGait(FPed& P, bool bRun);
 
 	bool LoadNetwork();
 	void SetupVehicles();
@@ -79,12 +86,15 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> WalkF;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> IdleM;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> IdleF;
+	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> RunM;   // per mesh: its run clip
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> PedComps;
 
 	TArray<FLane> Lanes;
 	TArray<FLoop> Loops;
 	TArray<FCar> Cars;
 	TArray<FPed> Peds;
+	TArray<TArray<FIntPoint>> Neigh;   // per loop corner (loop*4+k): (loop, corner) straight across a street
+	TArray<FVector> Crossers;          // people on a crosswalk (cars yield to them)
 	TArray<bool> bFemale;          // per PeopleMeshes entry
 	TArray<float> ModelHalfLen;
 	TArray<FVector> ModelWheel;   // front axle x, rear axle x, wheel radius (cm; measured from vehicles.glb)
