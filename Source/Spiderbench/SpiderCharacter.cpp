@@ -793,6 +793,31 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 	if (WallRunW > 0.001f)
 		MeshLoc = FMath::Lerp(MeshLoc, GetActorLocation() - LastWallN * (GetCapsuleComponent()->GetScaledCapsuleRadius() + (bTraversal ? 2.f : -17.f)), WallRunW);
 	WallRunTarget = 0.f;
+	{   // the capsule never enters a building, but the body reaches past it (the wall-run lean, swings close to a facade):
+		// trace capsule -> each key bone as posed last frame (minus last frame's push), and move the whole body out of
+		// whatever it went into, smoothed
+		if (PushBones.Num() == 0 && GetMesh()->GetSkeletalMeshAsset())
+			for (const TCHAR* B : { TEXT("head"), TEXT("hips"), TEXT("spine2"), TEXT("hand_L"), TEXT("hand_R"), TEXT("foot_L"), TEXT("foot_R") })
+			{
+				const FName Bone = SpiderBones::Resolve(GetMesh()->GetSkeletalMeshAsset()->GetRefSkeleton(), B);
+				if (!Bone.IsNone()) PushBones.Add(Bone);
+			}
+		FVector Need = FVector::ZeroVector;
+		const FVector C = GetActorLocation();
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(BodyPush), false, this);
+		for (const FName& Bone : PushBones)
+		{
+			const FVector BL = GetMesh()->GetBoneLocation(Bone) - BodyPush;
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, C, BL, ECC_Visibility, Q)) continue;
+			const FVector N = Hit.ImpactNormal;
+			const float Depth = ((Hit.ImpactPoint - BL) | N) + 4.f;
+			if (Depth > (Need | N)) Need += N * (Depth - (Need | N));
+		}
+		Need = Need.GetClampedToMaxSize(80.f);
+		BodyPush = FMath::Lerp(BodyPush, Need, 1.f - FMath::Exp(-25.f * DeltaTime));
+		MeshLoc += BodyPush;
+	}
 	GetMesh()->SetWorldLocationAndRotation(MeshLoc, Final * FQuat(FRotator(0.f, MeshYawOffset, 0.f)));
 	if (SM->IsOnWall() && FParse::Param(FCommandLine::Get(), TEXT("WallDebug")))
 	{

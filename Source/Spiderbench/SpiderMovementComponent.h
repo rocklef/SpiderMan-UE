@@ -126,6 +126,8 @@ public:
 	bool TryStartZip();
 	bool TryStartWall(const FHitResult& WallHit, bool bRun);
 	void LeaveWall();
+	bool ClimbRoundOverhang();
+	bool ClearPath(const FVector& ToCm) const;
 
 	virtual float GetMaxSpeed() const override;
 

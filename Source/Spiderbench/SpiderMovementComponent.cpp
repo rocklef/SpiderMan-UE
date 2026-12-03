@@ -191,10 +191,12 @@ void USpiderMovementComponent::TickSpider(float DeltaTime)
 	if (WallCooldown <= 0.f && !bPerched && IsMovingOnGround())
 	{
 		FHitResult WallHit;
-		FVector ProbeDir = TravelDir();
+		// probe where the stick pushes (standing still against a wall there is no travel to probe along)
+		FVector ProbeDir = MoveInput.SizeSquared() > 0.16f ? MoveInput.GetSafeNormal2D() : TravelDir();
 		if (ProbeDir.IsNearlyZero()) ProbeDir = CharacterOwner ? CharacterOwner->GetActorForwardVector().GetSafeNormal2D() : FVector::ForwardVector;
-		const float ProbeDist = 1.1f;
-		if (RayM(PosM(), ProbeDir, ProbeDist, WallHit) && FMath::Abs(WallHit.ImpactNormal.Z) < 0.35f)
+		const float ProbeDist = Velocity.Size2D() < 1.f * M ? 1.6f : 1.1f;
+		const bool bRay = RayM(PosM(), ProbeDir, ProbeDist, WallHit);
+		if (bRay && FMath::Abs(WallHit.ImpactNormal.Z) < 0.35f)
 		{
 			const FVector Into = -WallHit.ImpactNormal.GetSafeNormal2D();
 			const float HeadingDot = ProbeDir | Into;
@@ -261,6 +263,51 @@ bool USpiderMovementComponent::TryStartWall(const FHitResult& WallHit, bool bRun
 	return true;
 }
 
+// a capsule can get from here to there: straight up, then across (an overlap test alone passes a spot fully inside a
+// building's closed mesh, e.g. the top of a shopfront box behind the facade)
+bool USpiderMovementComponent::ClearPath(const FVector& ToCm) const
+{
+	const FVector P = UpdatedComponent->GetComponentLocation();
+	const FVector Mid(P.X, P.Y, FMath::Max(P.Z, ToCm.Z));
+	FHitResult H;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(ClearPath), false, CharacterOwner);
+	const FCollisionShape Cap = GetPawnCapsuleCollisionShape(SHRINK_AllCustom, 2.f);
+	const ECollisionChannel Ch = UpdatedPrimitive->GetCollisionObjectType();
+	const FQuat Qt = UpdatedComponent->GetComponentQuat();
+	return !GetWorld()->SweepSingleByChannel(H, P, Mid, Qt, Ch, Cap, Q) && !GetWorld()->SweepSingleByChannel(H, Mid, ToCm, Qt, Ch, Cap, Q);
+}
+
+// an overhang over the climb (shop awning, balcony, cornice): find the nearest way out past its edge and up, and come
+// back onto the wall above it. False when there is none within 2.2 m out / 2.5 m up (the caller leans out instead).
+bool USpiderMovementComponent::ClimbRoundOverhang()
+{
+	const FVector N = Wall.Normal, P = UpdatedComponent->GetComponentLocation();
+	const FQuat Qt = UpdatedComponent->GetComponentQuat();
+	const ECollisionChannel Ch = UpdatedPrimitive->GetCollisionObjectType();
+	const FCollisionShape Cap = GetPawnCapsuleCollisionShape(SHRINK_RadiusCustom, 2.f);
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(ClimbRound), false, CharacterOwner);
+	UWorld* W = GetWorld();
+	FHitResult H;
+	for (float D = 0.4f; D <= 2.21f; D += 0.3f)
+	{
+		const FVector Out = P + N * D * M;
+		if (W->SweepSingleByChannel(H, P, Out, Qt, Ch, Cap, Q)) return false;          // something in the way going out
+		for (float Up = 0.5f; Up <= 2.51f; Up += 0.5f)
+		{
+			const FVector Top = Out + FVector(0.f, 0.f, Up * M);
+			if (W->SweepSingleByChannel(H, Out, Top, Qt, Ch, Cap, Q)) break;               // still under it: further out
+			FHitResult Back;
+			const FVector WallSide = Top - N * D * M;
+			const bool bHit = W->SweepSingleByChannel(Back, Top, WallSide, Qt, Ch, Cap, Q);
+			if (bHit && Back.Distance < (D - 0.25f) * M) continue;                          // not above it yet: higher
+			UpdatedComponent->SetWorldLocation(bHit ? Back.Location : WallSide);
+			UE_LOG(LogTemp, Display, TEXT("SB_WALL round overhang out=%.1f up=%.1f z=%.1f"), D, Up, PosM().Z);
+			return true;
+		}
+	}
+	return false;
+}
+
 void USpiderMovementComponent::LeaveWall()
 {
 	if (IsOnWall())
@@ -292,6 +339,14 @@ bool USpiderMovementComponent::StepWall(float H)
 		// (after ~0.9 s, or at once on a swing tap / when the wall ends)
 		const float K = FMath::Clamp(Wall.T / 0.9f, 0.f, 1.f);
 		const bool bLaunch = K >= 1.f || bSwingPressed || bJumpPressed;
+		FHitResult Face;
+		if (bLaunch && !bSwingPressed && !bJumpPressed && (MoveInput.GetSafeNormal2D() | -N) > 0.35f && RayM(PosM(), -N, 1.6f, Face))
+		{   // still pushing into the wall when the run ends: keep climbing it (the climb / run-up below) instead of the launch
+			Wall.bAuto = false;
+			Wall.RunV = FMath::Lerp(Wall.RunV, 2.f, K);
+			UE_LOG(LogTemp, Display, TEXT("SB_WALL climb on after %.2fs z=%.1f"), Wall.T, PosM().Z);
+			return true;
+		}
 		if (bLaunch)
 		{
 			bSwingPressed = bJumpPressed = false;
@@ -342,7 +397,7 @@ bool USpiderMovementComponent::StepWall(float H)
 				// Vault onto the roof
 				FVector VaultPos = RoofHit.ImpactPoint + FVector(0.f, 0.f, (HalfM() + 0.05f) * M);
 				if (!Fits(VaultPos)) VaultPos -= N * 0.45f * M;   // a parapet / sill: step further in
-				if (!Fits(VaultPos)) { UE_LOG(LogTemp, Display, TEXT("SB_WALL vault blocked z=%.1f"), FeetM()); goto NoVault; }
+				if (!Fits(VaultPos) || !ClearPath(VaultPos)) goto NoVault;
 				UE_LOG(LogTemp, Display, TEXT("SB_WALL vault z=%.1f"), RoofHit.ImpactPoint.Z / M);
 				UpdatedComponent->SetWorldLocation(VaultPos);
 				Velocity = (-N * 6.f) * M;
@@ -364,8 +419,13 @@ NoVault:
 		FVector Corrected = StickHit.ImpactPoint + Wall.Normal * (CapR * M + 2.f);
 		Corrected.Z = UpdatedComponent->GetComponentLocation().Z + TargetV.Z * M * H;
 		FHitResult MoveHit;
-		if (!SweepTo(Corrected, MoveHit) && MoveHit.ImpactNormal.Z < -0.3f && TargetV.Z > 0.f)
-		{   // a cornice / balcony / overhang above: lean out round it instead of climbing into it
+		const FVector From = UpdatedComponent->GetComponentLocation();
+		const bool bMoved = SweepTo(Corrected, MoveHit);
+		if (!bMoved && MoveHit.ImpactNormal.Z >= -0.3f)   // a sign board / pilaster face standing proud of the wall: slide up it
+			SlideAlongSurface(Corrected - From, 1.f - MoveHit.Time, MoveHit.Normal, MoveHit, true);
+		if (!bMoved && MoveHit.ImpactNormal.Z < -0.3f && TargetV.Z > 0.f)
+		{   // a cornice / balcony / awning above: climb out round its edge and back onto the wall above it
+			if (ClimbRoundOverhang()) return true;
 			FHitResult OutHit;
 			SweepTo(UpdatedComponent->GetComponentLocation() + Wall.Normal * 0.35f * M, OutHit);
 			UE_LOG(LogTemp, Display, TEXT("SB_WALL overhang z=%.1f"), PosM().Z);
@@ -379,6 +439,7 @@ NoVault:
 	}
 	else
 	{
+		UE_LOG(LogTemp, Display, TEXT("SB_WALL lost the wall z=%.1f hit=%d d=%.2f nz=%.2f"), PosM().Z, StickHit.bBlockingHit ? 1 : 0, StickHit.Distance / M, StickHit.ImpactNormal.Z);
 		Velocity = (N * 2.5f + FVector(0.f, 0.f, TargetV.Z * 0.5f)) * M;
 		WallCooldown = 0.35f;
 		SetMovementMode(MOVE_Falling);
@@ -756,7 +817,7 @@ void USpiderMovementComponent::ArriveZip()
 {
 	const FVector TravelV = Velocity / M;
 	// nothing to stand on at the end (the target moved / was misjudged): don't fake a perch in mid-air, vault on
-	if (!Zip.bLaunch && (!Fits(Zip.P2 * M) || !Supported(Zip.P2 * M)))
+	if (!Zip.bLaunch && (!Fits(Zip.P2 * M) || !Supported(Zip.P2 * M) || !ClearPath(Zip.P2 * M)))
 	{
 		UE_LOG(LogTemp, Display, TEXT("SB_ZIP no footing at the end: vault on"));
 		Zip.bLaunch = true;

@@ -7,6 +7,12 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Math/RandomStream.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "PhysicsEngine/BodySetup.h"
+#include "EngineUtils.h"
+#include "Misc/CommandLine.h"
+#include "Engine/CollisionProfile.h"
 
 namespace
 {
@@ -25,6 +31,7 @@ namespace
 		float Scatter = 0.f;           // cm radius of a pile
 		FVector2D Scale = FVector2D(1.f, 1.f);
 		FVector2D Local = FVector2D::ZeroVector;   // cm offset in the placement frame: x along the curb, y toward the road
+		bool bCollide = true;          // the kit's first (main) part blocks the player
 	};
 
 	FString HQ(const TCHAR* Folder, const TCHAR* Mesh) { return FString::Printf(TEXT("/Game/CityLife/PropsHQ/%s/%s/StaticMeshes/%s.%s"), Folder, Folder, Mesh, Mesh); }
@@ -88,8 +95,6 @@ namespace
 		Out.Add(R(TEXT("mailbox"), { B(TEXT("mailboxHQ")) }, 240.f));
 		Out.Add(R(TEXT("kiosk"), { B(TEXT("linkKioskHQ")) }, 300.f));
 		Out.Add(R(TEXT("busstop"), { B(TEXT("busStopSignHQ")) }, 250.f, false));
-		Out.Add(R(TEXT("pit"), { B(TEXT("treePitHQ")) }, 330.f, false));
-		Out.Add(R(TEXT("pit2"), { B(TEXT("treePitHQ")) }, 260.f, false));
 		Out.Add(R(TEXT("meter"), { B(TEXT("meterHQ")) }, 200.f, false));
 		Out.Add(R(TEXT("newsbox"), { B(TEXT("newsboxesHQ")) }, 280.f, false));
 		Out.Add(R(TEXT("shelter"), { B(TEXT("busShelterHQ")) }, 260.f));
@@ -109,8 +114,49 @@ namespace
 			{TEXT("payphone"), OldB(TEXT("payphone")), 250.f, true}, {TEXT("signpole"), OldB(TEXT("signpole")), 250.f, false},
 		};
 		for (const FO& O : Olds) Out.Add(R(O.Pool, { One(O.Mesh) }, O.Cull, O.bShadow));
+		// no collision: litter, overhead signs / canopies and flat things underfoot
+		for (FRule& X : Out)
+			if (X.Pool == TEXT("bags") || X.Pool == TEXT("shedjunk") || X.Pool == TEXT("doorman") || X.Pool == TEXT("blade")
+				|| X.Pool == TEXT("shedtop") || X.Pool == TEXT("shedsign") || X.Pool == TEXT("subwaypit") || X.Pool == TEXT("dock"))
+				X.bCollide = false;
 		return Out;
 	}
+}
+
+
+// -CollProbe: does every imported city mesh block? Per category (/Game/City/<cat>): meshes, collision enabled, complex
+// flag, and horizontal traces from outside the mesh bounds toward its centre (Visibility and Pawn) that hit that mesh.
+static void ProbeCityCollision(UWorld* W)
+{
+	struct FS { int32 N = 0, Enabled = 0, Complex = 0, Rays = 0, HitVis = 0, HitPawn = 0; };
+	TMap<FString, FS> Cat;
+	for (TActorIterator<AStaticMeshActor> It(W); It; ++It)
+	{
+		UStaticMeshComponent* C = It->GetStaticMeshComponent();
+		UStaticMesh* SM = C ? C->GetStaticMesh() : nullptr;
+		if (!SM) continue;
+		FString Path = SM->GetPathName();
+		if (!Path.StartsWith(TEXT("/Game/City/"))) continue;
+		FString K = Path.Mid(11); K = K.Left(K.Find(TEXT("/")));
+		FS& S = Cat.FindOrAdd(K);
+		++S.N;
+		if (C->GetCollisionEnabled() != ECollisionEnabled::NoCollision) ++S.Enabled;
+		if (SM->GetBodySetup() && SM->GetBodySetup()->CollisionTraceFlag == CTF_UseComplexAsSimple) ++S.Complex;
+		const FBox B = C->Bounds.GetBox();
+		FRandomStream R(S.N);
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const FVector In(R.FRandRange(B.Min.X, B.Max.X), R.FRandRange(B.Min.Y, B.Max.Y), FMath::Lerp(B.Min.Z, B.Max.Z, R.FRandRange(0.05f, 0.6f)));
+			const FVector Dir = FRotator(0.f, R.FRandRange(0.f, 360.f), 0.f).Vector();
+			const FVector From = In + Dir * (B.GetExtent().Size2D() * 2.f + 500.f);
+			FHitResult H; FCollisionQueryParams Q(SCENE_QUERY_STAT(CollProbe), true);
+			++S.Rays;
+			if (C->LineTraceComponent(H, From, In, Q)) { ++S.HitVis; }
+			if (W->SweepSingleByChannel(H, From, In, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(30.f), Q) && H.GetComponent() == C) ++S.HitPawn;
+		}
+	}
+	for (const TPair<FString, FS>& E : Cat)
+		UE_LOG(LogTemp, Warning, TEXT("SB_COLL %-22s meshes=%d enabled=%d complex=%d rays=%d hitMesh=%d hitPawnSweep=%d"), *E.Key, E.Value.N, E.Value.Enabled, E.Value.Complex, E.Value.Rays, E.Value.HitVis, E.Value.HitPawn);
 }
 
 AStreetProps::AStreetProps()
@@ -139,6 +185,7 @@ UHierarchicalInstancedStaticMeshComponent* AStreetProps::Comp(const FString& Mes
 void AStreetProps::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FParse::Param(FCommandLine::Get(), TEXT("CollProbe"))) ProbeCityCollision(GetWorld());
 	FString Text;
 	const FString Path = FPaths::ProjectDir() / TEXT("Data/props_browser.json");
 	TSharedPtr<FJsonObject> J;
@@ -148,6 +195,7 @@ void AStreetProps::BeginPlay()
 		return;
 	}
 	TMap<FString, TPair<float, bool>> Look;   // mesh -> (cull m, shadow)
+	TSet<FString> Collide;                    // meshes that block the player
 	int32 Placed = 0;
 	for (const FRule& Ru : Rules())
 	{
@@ -172,6 +220,7 @@ void AStreetProps::BeginPlay()
 				const FRotator Rot(0.f, Y, 0.f);
 				for (const FString& Part : K.Parts)
 				{
+						if (Ru.bCollide && &Part == &K.Parts[0]) Collide.Add(Part);
 					// the part keeps its place in the kit; the kit's centre sits on the placement
 					Pending.FindOrAdd(Part).Add(FTransform(Rot, P - Rot.RotateVector(K.Centre * S), FVector(S)));
 					TPair<float, bool>& L = Look.FindOrAdd(Part, TPair<float, bool>(Ru.CullM, Ru.bShadow));
@@ -181,17 +230,26 @@ void AStreetProps::BeginPlay()
 			}
 		}
 	}
-	int32 Inst = 0;
+	int32 Inst = 0, Coll = 0;
+	const double T0 = FPlatformTime::Seconds();
 	for (TPair<FString, TArray<FTransform>>& E : Pending)
 	{
 		const TPair<float, bool>& L = Look[E.Key];
 		if (UHierarchicalInstancedStaticMeshComponent* C = Comp(E.Key, L.Key))
 		{
 			C->SetCastShadow(L.Value);
+			if (Collide.Contains(E.Key))
+			{   // blocks the player (its box), but webs and the camera pass: no web anchors on a mailbox, no camera pops
+				C->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+				C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+				C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+				C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+				++Coll;
+			}
 			C->AddInstances(E.Value, false, true);
 			Inst += E.Value.Num();
 		}
 	}
 	Pending.Empty();
-	UE_LOG(LogTemp, Warning, TEXT("SB_PROPS placed %d props as %d instances in %d meshes"), Placed, Inst, Comps.Num());
+	UE_LOG(LogTemp, Warning, TEXT("SB_PROPS placed %d props as %d instances in %d meshes (%d colliding) in %.1fs"), Placed, Inst, Comps.Num(), Coll, FPlatformTime::Seconds() - T0);
 }

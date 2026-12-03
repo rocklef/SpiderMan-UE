@@ -128,6 +128,8 @@ private:
 	// wall run frame (animator.js wallRun): heading along the wall, feet-pivot weight
 	FVector WrHead = FVector::UpVector, LastWallN = FVector::ForwardVector;
 	float WallRunW = 0.f, WallRunTarget = 0.f;
+	FVector BodyPush = FVector::ZeroVector;   // mesh offset that keeps the limbs out of facades (UpdateBody)
+	TArray<FName> PushBones;
 	float ZipTestT = 0.f;
 	// the Mixamo suit (/Game/Characters/MX): only its own takes, no procedural layer
 	bool bPureMixamo = false;
