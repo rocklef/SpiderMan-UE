@@ -164,6 +164,7 @@ AStreetProps::AStreetProps()
 	PrimaryActorTick.bCanEverTick = false;
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
+	Root->SetMobility(EComponentMobility::Static);   // the prop HISMs are static: a movable parent refuses them
 }
 
 UHierarchicalInstancedStaticMeshComponent* AStreetProps::Comp(const FString& MeshPath, float CullM)
