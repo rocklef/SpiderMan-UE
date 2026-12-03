@@ -658,24 +658,25 @@ void ACityLife::Tick(float DeltaTime)
 	if (LogT > 5.f)
 	{
 		LogT = 0.f;
-		int32 RoofHits = 0, RoofTests = 0;   // collision check: a pawn-channel trace dropped onto car roofs
-		for (int32 k = 0; k < Cars.Num() && RoofTests < 20; ++k)
+		static const bool bDbg = FParse::Param(FCommandLine::Get(), TEXT("SBDebug"));
+		int32 RoofHits = 0, RoofTests = 0;   // collision check (-SBDebug): a pawn-channel trace dropped onto car roofs
+		for (int32 k = 0; bDbg && k < Cars.Num() && RoofTests < 20; ++k)
 		{
 			if (Cars[k].Model < 0) continue;
 			++RoofTests;
 			FHitResult H;
 			if (GetWorld()->LineTraceSingleByChannel(H, Cars[k].Pos + FVector(0, 0, 500.f), Cars[k].Pos, ECC_Pawn) && H.GetComponent() && H.GetComponent()->IsA<UInstancedStaticMeshComponent>()) ++RoofHits;
 		}
-		UE_LOG(LogTemp, Display, TEXT("SB_LIFE roof collision %d/%d"), RoofHits, RoofTests);
+		if (bDbg) UE_LOG(LogTemp, Display, TEXT("SB_LIFE roof collision %d/%d"), RoofHits, RoofTests);
 		int32 Overlaps = 0;   // pairs of cars closer than 2.2 m (drove into / through each other)
-		for (int32 a = 0; a < Cars.Num(); ++a) for (int32 b = a + 1; b < Cars.Num(); ++b)
+		for (int32 a = 0; bDbg && a < Cars.Num(); ++a) for (int32 b = a + 1; b < Cars.Num(); ++b)
 			if (Cars[a].Model >= 0 && Cars[b].Model >= 0 && FVector::DistSquared(Cars[a].Pos, Cars[b].Pos) < 220.f * 220.f) ++Overlaps;
 		int32 Moving = 0; float VSum = 0.f;
 		for (const FCar& C : Cars) if (C.Model >= 0) { VSum += C.V; if (C.V > 50.f) ++Moving; }
 		const FVector Pl = PlayerLoc();
 		int32 NearPeds = 0, Crossing = 0, Fleeing = 0;
 		for (const FPed& P : Peds) { Crossing += P.bCross; Fleeing += P.FleeT > 0.f; }
-		UE_LOG(LogTemp, Display, TEXT("SB_LIFE peds crossing=%d fleeing=%d"), Crossing, Fleeing);
+		if (bDbg) UE_LOG(LogTemp, Display, TEXT("SB_LIFE peds crossing=%d fleeing=%d"), Crossing, Fleeing);
 		for (const FPed& P : Peds) if (P.Comp && FVector::Dist2D(P.Comp->GetComponentLocation(), Pl) < 6000.f) ++NearPeds;
 		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d overlaps=%d meanV=%.1f m/s peds=%d (within 60 m: %d)"),
 			Time, Cars.Num(), Moving, Overlaps, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, Peds.Num(), NearPeds);

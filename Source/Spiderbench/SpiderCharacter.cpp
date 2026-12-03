@@ -319,6 +319,8 @@ void ASpiderCharacter::LoadCharacterAssets()
 	// in a standalone (-game) run the registry is still scanning at BeginPlay: scan just this folder now
 	Registry.ScanPathsSynchronous({ CharacterContentPath }, false);
 	Registry.GetAssetsByPath(FName(*CharacterContentPath), Assets, true);
+	// the abandoned Blender transfer of the traversal clips onto the MX suit (MX/Traversal) crashes on load: never load it
+	Assets.RemoveAll([](const FAssetData& A) { return A.PackagePath.ToString().Contains(TEXT("/MX/Traversal")); });
 	USkeletalMesh* SkelMesh = nullptr;
 	TArray<USkeletalMesh*> Extra;
 	for (const FAssetData& A : Assets)

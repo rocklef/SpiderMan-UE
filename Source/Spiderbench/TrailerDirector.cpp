@@ -263,8 +263,8 @@ void ATrailerDirector::Tick(float DeltaTime)
 	bSnap = false;
 	SetActorLocationAndRotation(CamPos, (LookAt - CamPos).Rotation());
 	if (bCut && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();   // no motion blur / TSR history across a cut
-	if (Frame % 10 == 0)
-	{   // framing check: how far he is and how far off the lens axis (deg); was the camera pulled in by a wall
+	if (Frame % 10 == 0 && FParse::Param(FCommandLine::Get(), TEXT("SBDebug")))
+	{   // framing check (-SBDebug): how far he is and how far off the lens axis (deg); was the camera pulled in by a wall
 		const FVector ToHero = P - CamPos;
 		const float Off = FMath::RadiansToDegrees(FMath::Acos(FVector::DotProduct(ToHero.GetSafeNormal(), (LookAt - CamPos).GetSafeNormal())));
 		UE_LOG(LogTemp, Display, TEXT("SB_FRAME f=%d %s dist=%.1fm off=%.0fdeg want-cam=%.1fm heroZ=%.0f camZ=%.0f"), Frame, ShotName((int32)Shot),
