@@ -16,3 +16,7 @@ Content/CitySampleVehicles/
 # ChoreoRoom web build (rebuild with: node Tools/build_web.mjs) and its Vercel project link
 ChoreoRoom/dist/
 ChoreoRoom/node_modules/
+
+# Content/CityLife (people, props, traffic; ~5.4 GB) lives in its own repo: https://github.com/rocklef/SpiderMan-UE-Assets
+# clone it into this folder's Content/ so the path is Content/CityLife/
+Content/CityLife/
