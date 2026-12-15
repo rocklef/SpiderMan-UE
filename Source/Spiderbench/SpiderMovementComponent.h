@@ -26,7 +26,7 @@ struct FSpiderSwing
 	float Slack = 0.f, SlackT = 0.f, WrapT = 0.f, DiveK = 0.f;
 	bool bDiveBoosted = false;
 	float Angle = 0.f, AngMax = -9.f, Phase = 0.f;
-	float KickCd = 0.f, Kick = 0.f, SideT = 0.f, SideK = 0.f;
+	float KickCd = 0.f, Kick = 0.f, SideT = 0.f, SideK = 0.f, SideKS = 0.f;   // SideKS: SideK smoothed per substep
 	FVector SideN = FVector::ZeroVector;
 	bool bApexed = false;
 	bool bLow = false;
@@ -46,6 +46,7 @@ struct FSpiderWall
 	float T = 0.f;                           // time on this wall (s)
 	float Carry = 0.f;                       // along-wall speed kept from the entry (m/s, + = Right)
 	float VaultT = 0.f;
+	float OverhangCd = 0.f;                  // retry delay for ClimbRoundOverhang after it found no way round
 	FVector VaultStart = FVector::ZeroVector;
 	FVector VaultTarget = FVector::ZeroVector;
 };
@@ -81,6 +82,7 @@ struct FSpiderZip
 	float Lut[33] = {};
 	float Len = 0.f, V0 = 0.f, VP = 0.f, DR = 0.f, DC = 0.f, DB = 0.f, TC = 0.f, AB = 0.f;
 	float Tau = 0.f, U = 0.f, FireDur = 0.05f, Pitch = 0.f;
+	float BlockT = 0.f;           // how long the flight has been blocked (slides along it; ends the zip only past ~0.12 s)
 	bool bWebs = false, bFromGround = false, bLaunch = false;
 };
 
@@ -130,6 +132,11 @@ public:
 	bool ClearPath(const FVector& ToCm) const;
 
 	virtual float GetMaxSpeed() const override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
+	// called at the end of this component's tick, after the capsule moved this frame: the owner places the mesh / camera
+	// here (its own Tick runs BEFORE the movement, so anything placed there trailed the capsule by a frame -> swing judder)
+	TFunction<void(float)> OnPostMove;
 
 protected:
 	virtual void PhysCustom(float DeltaTime, int32 Iterations) override;
@@ -148,7 +155,7 @@ private:
 	bool StepWall(float H);
 	bool StepZip(float H);
 	bool StepWallZip(float H);
-	void UpdateZipTargets(float DeltaTime);
+	void UpdateZipTargets(float DeltaTime, bool bFull = false);
 	bool PerchPointFromHit(const FHitResult& Hit, FSpiderZipPoint& Out) const;
 	bool FindStand(FSpiderZipPoint& P) const;
 	bool Fits(const FVector& CentreCm) const;     // the capsule fits here (no overlap with the city)
@@ -190,15 +197,17 @@ private:
 	float WallLaunchT = 99.f;
 	bool bPushingIntoWall = false;   // TryStartWall: the stick pushes into this wall (a deliberate cling, not a run)
 	bool bLaunchRight = false;
-	float AvoidT = 0.f, AvoidRate = 0.f;
+	float AvoidT = 0.f, AvoidRate = 0.f, AvoidRateS = 0.f;   // the probes refresh at ~20 Hz; the S values blend per substep
 	bool bJumpRelHold = false, bGroundSwing = false;
 	float RelT = 99.f, NoAnchorT = 0.f, CorrT = 0.f;   // air: time since a web release, time without an anchor, corridor probe timer
-	FVector CorrPush = FVector::ZeroVector;
+	FVector CorrPush = FVector::ZeroVector, CorrPushS = FVector::ZeroVector;
 	bool bDive = false, bGliding = false;
 	FVector StuckRef = FVector::ZeroVector;   // stuck watchdog: where he was when the 0.75 s window started (m)
 	float StuckT = 0.f;
 
 	TArray<FSpiderZipPoint> ZipCandidates;
+	TArray<FSpiderZipPoint> ZipPending;   // the sweep in progress (one pitch row per scan step)
+	int32 ZipRow = 0;
 	int32 ZipBest = -1;
 	float ZipScanT = 0.f;
 	float GroundZ = -1000.f;    // street level (m) for the zip points' 3 m minimum

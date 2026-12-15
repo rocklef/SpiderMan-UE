@@ -42,6 +42,12 @@ USpiderMovementComponent::USpiderMovementComponent()
 	MaxSimulationTimeStep = 1.f / 60.f;
 }
 
+void USpiderMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (OnPostMove) OnPostMove(DeltaTime);
+}
+
 // ------------------------------------------------------------------ helpers
 FVector USpiderMovementComponent::PosM() const { return UpdatedComponent->GetComponentLocation() / M; }
 
@@ -107,7 +113,7 @@ float USpiderMovementComponent::SwingAngle(const FVector& P) const
 float USpiderMovementComponent::GetMaxSpeed() const
 {
 	if (IsSwinging()) return 1e5f;
-	if (IsOnWall()) return (Wall.bFast ? 14.f : 2.6f) * M;
+	if (IsOnWall()) return (Wall.bFast ? 16.f : 2.6f) * M;
 	if (IsZipping()) return 50.f * M;
 	return Super::GetMaxSpeed();
 }
@@ -140,7 +146,7 @@ void USpiderMovementComponent::TickSpider(float DeltaTime)
 	// stuck watchdog: in a web / wall mode, asking to move, and less than 0.3 m of movement in 0.75 s -> get him out
 	{
 		const FVector P = PosM();
-		const bool bCustom = IsSwinging() || IsOnWall();   // (zips always end on their own timer)
+		const bool bCustom = IsSwinging() || IsOnWall() || IsZipping();   // zips too: a pinned zip is the worst stuck case
 		const bool bWants = IsSwinging() || IsZipping() || bSwingHeld || MoveInput.SizeSquared() > 0.05f;
 		if (!bCustom || !bWants || FVector::Dist(P, StuckRef) > 0.3f) { StuckRef = P; StuckT = 0.f; }
 		else if ((StuckT += DeltaTime) > 0.75f)
@@ -245,6 +251,12 @@ bool USpiderMovementComponent::TryStartWall(const FHitResult& WallHit, bool bRun
 		Wall.T = 0.f;
 		Wall.RunV = FMath::Clamp(V.Z, 6.f, 9.f);
 	}
+	if (IsMovingOnGround() || bPushingIntoWall)
+	{   // a deliberate run at the wall (the stick pushes into it): straight into the run up it, no 0.9 s side run first
+		Wall.bAuto = false;
+		Wall.bFast = true;
+		Wall.RunV = FMath::Max(9.f, Velocity.Z / M);
+	}
 
 	const float CapR = CharacterOwner ? CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleRadius() / M : 0.4f;
 	FVector WallPos = WallHit.ImpactPoint + Wall.Normal * (CapR * M + 2.f);
@@ -335,6 +347,7 @@ bool USpiderMovementComponent::StepWall(float H)
 	}
 
 	Wall.T += H;
+	Wall.OverhangCd -= H;
 	if (Wall.bAuto)
 	{   // the wall run: along the wall with the speed he hit it at, a rising step that fades, then the launch
 		// (after ~0.9 s, or at once on a swing tap / when the wall ends)
@@ -344,7 +357,7 @@ bool USpiderMovementComponent::StepWall(float H)
 		if (bLaunch && !bSwingPressed && !bJumpPressed && (MoveInput.GetSafeNormal2D() | -N) > 0.35f && RayM(PosM(), -N, 1.6f, Face))
 		{   // still pushing into the wall when the run ends: keep climbing it (the climb / run-up below) instead of the launch
 			Wall.bAuto = false;
-			Wall.RunV = FMath::Lerp(Wall.RunV, 2.f, K);
+			Wall.RunV = FMath::Max(Wall.RunV, 9.f);   // keep running up it (it used to drop to a 2 m/s crawl here)
 			UE_LOG(LogTemp, Display, TEXT("SB_WALL climb on after %.2fs z=%.1f"), Wall.T, PosM().Z);
 			return true;
 		}
@@ -365,22 +378,26 @@ bool USpiderMovementComponent::StepWall(float H)
 		FHitResult Run;
 		const FVector Step = (Right * Wall.Carry + FVector(0.f, 0.f, Up)) * M * H;
 		const bool bFree = SweepTo(UpdatedComponent->GetComponentLocation() + Step, Run);
+		if (!bFree)   // a sill / pilaster lip: slide over it instead of ending the run on the spot
+			SlideAlongSurface(Step, 1.f - Run.Time, Run.Normal, Run, true);
 		Velocity = (Right * Wall.Carry + FVector(0.f, 0.f, Up)) * M;
 		FHitResult Still;
-		if (!bFree || !RayM(PosM(), -N, 1.6f, Still)) Wall.T = 1.f;
+		if (!RayM(PosM(), -N, 1.6f, Still)) Wall.T = 1.f;
 		return true;
 	}
 
 	// Movement input along wall
 	const float Vx = MoveInput | Right;
 	float Vy = MoveInput | CameraForward.GetSafeNormal2D();
+	Vy = FMath::Max(Vy, MoveInput | -N);   // the stick into the wall is "up" too, whatever way the camera looks along it
 	if (MoveInput.SizeSquared() < 0.05f && bSwingHeld) Vy = 1.f; // Sprint without direction: run straight up
 
-	// any input = the wall run (traversal.js: he runs up / along buildings); no input = cling
-	// hold the swing button: run up the wall (14 m/s); otherwise climb hand over hand (2.6 m/s, the climb cycle)
-	const bool bFast = bSwingHeld;
+	// stick up the wall = run up it (12 m/s, 16 with the swing button held); down / sideways only or a light push = the
+	// hand-over-hand climb (2.6 m/s). Running up used to need the swing button, so a plain run at a building crawled.
+	const bool bUpRun = Vy > 0.5f;
+	const bool bFast = bSwingHeld || bUpRun;
 	Wall.bFast = bFast;
-	const float SpeedM = bFast ? 14.f : 2.6f;
+	const float SpeedM = bSwingHeld ? 16.f : bUpRun ? 12.f : 2.6f;
 
 	Wall.RunV = Damp(Wall.RunV, Vy * SpeedM, 6.f, H);
 	const FVector TargetV = Right * (Vx * SpeedM) + FVector::UpVector * Wall.RunV;
@@ -426,7 +443,8 @@ NoVault:
 			SlideAlongSurface(Corrected - From, 1.f - MoveHit.Time, MoveHit.Normal, MoveHit, true);
 		if (!bMoved && MoveHit.ImpactNormal.Z < -0.3f && TargetV.Z > 0.f)
 		{   // a cornice / balcony / awning above: climb out round its edge and back onto the wall above it
-			if (ClimbRoundOverhang()) return true;
+			// ~35 capsule sweeps: not every frame while it keeps failing under the same awning (a hitch, and no progress)
+			if (Wall.OverhangCd <= 0.f) { if (ClimbRoundOverhang()) return true; Wall.OverhangCd = 0.25f; }
 			FHitResult OutHit;
 			SweepTo(UpdatedComponent->GetComponentLocation() + Wall.Normal * 0.35f * M, OutHit);
 			UE_LOG(LogTemp, Display, TEXT("SB_WALL overhang z=%.1f"), PosM().Z);
@@ -463,7 +481,8 @@ NoVault:
 namespace
 {
 	constexpr float ZIP_RANGE = 58.f;                        // m (zippoints.js RANGE)
-	constexpr float ZIP_BRAKE = 200.f, ZIP_VEND = 5.f, ZIP_RAMP = 0.07f, ZIP_SPEED = 0.83f;
+	// ramp 0.07 -> 0.1 s: 0 to ~50 m/s in 4 frames was a jerk the camera could not follow
+	constexpr float ZIP_BRAKE = 200.f, ZIP_VEND = 5.f, ZIP_RAMP = 0.1f, ZIP_SPEED = 0.83f;
 	constexpr float POINT_FWD = 18.f, POINT_UP = 22.5f;     // pointLaunch (user r13)
 }
 
@@ -537,15 +556,22 @@ bool USpiderMovementComponent::FindStand(FSpiderZipPoint& P) const
 
 // zippoints.js createZipTargeting: candidates from a fan of view rays (screen-centre + distance weighted,
 // occlusion-checked), the highlighted one with hysteresis so it doesn't flicker between neighbours
-void USpiderMovementComponent::UpdateZipTargets(float DeltaTime)
+// the fan is scanned one pitch row per 20 ms (a full sweep every ~0.1 s, as before) instead of all 35 rays and their
+// perch / stand / occlusion checks in one frame, which was a hitch every 0.1 s mid-swing; bFull = the whole fan now
+void USpiderMovementComponent::UpdateZipTargets(float DeltaTime, bool bFull)
 {
-	ZipScanT -= DeltaTime;
-	if (ZipScanT > 0.f) return;
-	ZipScanT = 0.1f;
-	FSpiderZipPoint Prev; const bool bHadPrev = GetZipTarget() != nullptr;
-	if (bHadPrev) Prev = *GetZipTarget();
-	ZipCandidates.Reset(); ZipBest = -1;
-	if (IsZipping() || AimDir.IsNearlyZero()) return;
+	static const float Yaw[] = { -26.f, -17.f, -8.5f, 0.f, 8.5f, 17.f, 26.f };
+	static const float Pit[] = { -12.f, -4.f, 4.f, 12.f, 20.f };
+	constexpr int32 Rows = UE_ARRAY_COUNT(Pit);
+	if (!bFull)
+	{
+		ZipScanT -= DeltaTime;
+		if (ZipScanT > 0.f) return;
+		ZipScanT = 0.02f;
+	}
+	if (IsZipping() || AimDir.IsNearlyZero()) { ZipCandidates.Reset(); ZipPending.Reset(); ZipRow = 0; ZipBest = -1; return; }
+	if (bFull) { ZipPending.Reset(); ZipRow = 0; }
+	if (ZipRow == 0)
 	{   // street level here: the floor under the player, unless he is up on something (then keep the last street)
 		const float F = FloorAtM(PosM().X, PosM().Y, PosM().Z);
 		if (F < GroundZ + 2.f || GroundZ < -999.f) GroundZ = F;
@@ -554,11 +580,11 @@ void USpiderMovementComponent::UpdateZipTargets(float DeltaTime)
 	const FVector Fwd = AimDir.GetSafeNormal();
 	const FVector Right = FVector::CrossProduct(FVector::UpVector, Fwd).GetSafeNormal();
 	const FVector Up = FVector::CrossProduct(Fwd, Right).GetSafeNormal();
-	static const float Yaw[] = { -26.f, -17.f, -8.5f, 0.f, 8.5f, 17.f, 26.f };
-	static const float Pit[] = { -12.f, -4.f, 4.f, 12.f, 20.f };
-	for (float Py : Pit)
+	const int32 RowEnd = bFull ? Rows : ZipRow + 1;
+	for (; ZipRow < RowEnd; ++ZipRow)
 		for (float Yw : Yaw)
 		{
+			const float Py = Pit[ZipRow];
 			const FVector D = (Fwd + Right * FMath::Tan(FMath::DegreesToRadians(Yw)) + Up * FMath::Tan(FMath::DegreesToRadians(Py))).GetSafeNormal();
 			FHitResult Hit;
 			if (!RayM(Eye, D, ZIP_RANGE + 15.f, Hit)) continue;
@@ -574,10 +600,17 @@ void USpiderMovementComponent::UpdateZipTargets(float DeltaTime)
 			const float Ang = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Look.GetSafeNormal() | Fwd, -1.f, 1.f)));
 			Pt.Score = Ang + Pt.DistM / ZIP_RANGE * 6.f;
 			bool bDup = false;
-			for (FSpiderZipPoint& C : ZipCandidates)
+			for (FSpiderZipPoint& C : ZipPending)
 				if (FVector::DistSquared(C.PosCm, Pt.PosCm) < FMath::Square(2.5f * M)) { if (Pt.Score < C.Score) C = Pt; bDup = true; break; }
-			if (!bDup && ZipCandidates.Num() < 16) ZipCandidates.Add(Pt);
+			if (!bDup && ZipPending.Num() < 16) ZipPending.Add(Pt);
 		}
+	if (ZipRow < Rows) return;   // sweep not finished: keep showing the last full result
+	ZipRow = 0;
+	FSpiderZipPoint Prev; const bool bHadPrev = GetZipTarget() != nullptr;
+	if (bHadPrev) Prev = *GetZipTarget();
+	ZipCandidates = MoveTemp(ZipPending);
+	ZipPending.Reset();
+	ZipBest = -1;
 	float Best = 1e9f;
 	for (int32 I = 0; I < ZipCandidates.Num(); ++I) if (ZipCandidates[I].Score < Best) { Best = ZipCandidates[I].Score; ZipBest = I; }
 	if (bHadPrev && ZipBest >= 0)
@@ -617,7 +650,7 @@ bool USpiderMovementComponent::TryStartZip()
 		return true;
 	}
 
-	ZipScanT = 0.f; UpdateZipTargets(0.f);   // fresh targets for the press
+	UpdateZipTargets(0.f, true);   // fresh targets for the press (the whole fan, now)
 	if (const FSpiderZipPoint* T = GetZipTarget()) { StartPointZip(*T); return true; }
 	if (IsFalling() || IsSwinging()) { WebDash(); return true; }   // nothing targeted: forward air dash
 	return false;
@@ -659,16 +692,23 @@ FVector USpiderMovementComponent::ZipBez(float E) const
 
 bool USpiderMovementComponent::ZipClear() const
 {
+	// the same capsule and channel the flight itself sweeps with (it was a 32 cm sphere on ECC_Pawn: the arc "cleared" a
+	// sill / cornice the real 1.9 m capsule then hit mid-flight, which stopped the zip dead in the air)
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(ZipClear), false, CharacterOwner);
+	const FCollisionShape Cap = GetPawnCapsuleCollisionShape(SHRINK_AllCustom, 4.f);
+	const ECollisionChannel Ch = UpdatedPrimitive->GetCollisionObjectType();
+	const FQuat Qt = UpdatedComponent->GetComponentQuat();
 	FVector A = Zip.P0;
-	for (int32 K = 1; K < 10; ++K)
+	for (int32 K = 1; K <= 16; ++K)
 	{
-		const FVector B = ZipBez(K / 10.f);
+		const FVector B = ZipBez(K / 16.f);
 		const FVector D = B - A;
 		const float L = D.Size();
 		FHitResult Hit;
-		FCollisionQueryParams Q(SCENE_QUERY_STAT(ZipClear), false, CharacterOwner);
-		if (L > 1e-3f && GetWorld()->SweepSingleByChannel(Hit, A * M, (A + D / L * (L + 0.4f)) * M, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(32.f), Q)
-			&& FVector::Dist(Hit.ImpactPoint / M, Zip.P2) > 1.6f) return false;   // a body-wide path, not a thin ray
+		if (L > 1e-3f && GetWorld()->SweepSingleByChannel(Hit, A * M, (A + D / L * (L + 0.4f)) * M, Qt, Ch, Cap, Q) && !Hit.bStartPenetrating
+			&& FVector::Dist(Hit.ImpactPoint / M, Zip.P2) > 1.6f                                       // the perch ledge itself
+			&& !(Hit.ImpactNormal.Z > 0.6f && FVector::Dist(Hit.ImpactPoint / M, Zip.P0) < 2.f))       // the roof he leaves (lifted in flight)
+			return false;
 		A = B;
 	}
 	return true;
@@ -691,7 +731,7 @@ void USpiderMovementComponent::ZipCurve()
 		const FVector Vd = Vel / Sp, ToT = (Z.P2 - Z.P0).GetSafeNormal();
 		if ((Vd | ToT) > -0.2f) Z.P1 = FMath::Lerp(Z.P1, Z.P0 + Vd * (Dist * 0.5f), FMath::Clamp(Sp / 30.f, 0.f, 0.55f));
 	}
-	for (int32 It = 0; It < 5 && !ZipClear(); ++It)
+	for (int32 It = 0; It < 8 && !ZipClear(); ++It)
 	{
 		Z.P1.Z += 2.5f + Dist * 0.05f;
 		FVector Out = Hn;
@@ -754,10 +794,13 @@ bool USpiderMovementComponent::StepZip(float H)
 	if (bSwingPressed && Z.Phase != ESpiderZipPhase::Fire)
 	{
 		bSwingPressed = false;
+		const FVector SavedV = Velocity;
 		SetMovementMode(MOVE_Falling);
 		SwingCooldown = 0.f; SinceRelease = 0.4f; AirT = 0.2f;
-		TryStartSwing();
-		return false;
+		if (TryStartSwing()) return false;
+		// nothing to swing from: the press used to drop him out of the zip into a fall. The zip carries on.
+		Velocity = SavedV;
+		SetMovementMode(MOVE_Custom, (uint8)ESpiderMoveMode::Zip);
 	}
 	if (Z.Phase == ESpiderZipPhase::Fire)
 	{
@@ -793,16 +836,31 @@ bool USpiderMovementComponent::StepZip(float H)
 			bClear = SweepTo(P * M + FVector(0.f, 0.f, 40.f), Hit);
 		}
 		if (!bClear)
-		{
-			Velocity = (PosM() - Prev) / FMath::Max(H, 1e-4f) * M;
-			UE_LOG(LogTemp, Display, TEXT("SB_ZIP blocked pos=(%.1f,%.1f,%.1f) n=(%.2f,%.2f,%.2f) u=%.2f"), PosM().X, PosM().Y, PosM().Z,
-				Hit.ImpactNormal.X, Hit.ImpactNormal.Y, Hit.ImpactNormal.Z, Z.U);
-			SetMovementMode(MOVE_Falling);
-			if (FMath::Abs(Hit.ImpactNormal.Z) < 0.35f) TryStartWall(Hit, true);
-			return false;
+		{   // slide along what is in the way and rejoin the arc on the next steps; only a block that lasts ends the zip.
+			// It used to end at the first touch with Velocity = the distance actually moved (~0): he hung in mid-air.
+			FHitResult Slide = Hit;
+			SlideAlongSurface(P * M - UpdatedComponent->GetComponentLocation(), 1.f, Hit.Normal, Slide, true);
+			Z.BlockT += H;
+			if (Z.BlockT > 0.12f)
+			{
+				const FVector N = Hit.ImpactNormal;
+				FVector Want = (P - Prev) / FMath::Max(H, 1e-4f);   // the zip's own speed, minus the part into the obstacle
+				Want -= N * FMath::Min(0.f, Want | N);
+				Velocity = Want * M;
+				UE_LOG(LogTemp, Display, TEXT("SB_ZIP blocked pos=(%.1f,%.1f,%.1f) n=(%.2f,%.2f,%.2f) u=%.2f v=%.1f"), PosM().X, PosM().Y, PosM().Z,
+					N.X, N.Y, N.Z, Z.U, Want.Size());
+				SetMovementMode(MOVE_Falling);
+				if (FMath::Abs(N.Z) < 0.35f) TryStartWall(Hit, true);
+				return false;
+			}
 		}
+		else Z.BlockT = FMath::Max(0.f, Z.BlockT - H);
 	}
-	else UpdatedComponent->SetWorldLocation(P * M);
+	else
+	{   // the last 1.2 m into the perch: swept too (it was an unswept set, straight through a parapet lip)
+		FHitResult Hit;
+		if (!SweepTo(P * M, Hit) && Fits(P * M)) UpdatedComponent->SetWorldLocation(P * M);
+	}
 	const FVector V = (P - Prev) / FMath::Max(H, 1e-4f);
 	Velocity = V * M;
 	const float Sp = V.Size();
@@ -919,7 +977,8 @@ bool USpiderMovementComponent::StepWallZip(float H)
 			UE_LOG(LogTemp, Display, TEXT("SB_ZIP wall zip blocked z=%.1f n=(%.2f,%.2f,%.2f)"), PosM().Z, Hit.ImpactNormal.X, Hit.ImpactNormal.Y, Hit.ImpactNormal.Z);
 			SetMovementMode(MOVE_Falling);
 			FHitResult WallHit;
-			if (!RayM(PosM(), -Zip.Normal, 2.5f, WallHit) || !TryStartWall(WallHit, true)) Velocity = FVector::ZeroVector;
+			// back onto the wall (its climb goes round the overhang); failing that, drift off it, never a dead stop in the air
+			if (!RayM(PosM(), -Zip.Normal, 2.5f, WallHit) || !TryStartWall(WallHit, true)) Velocity = (Zip.Normal * 3.f + FVector(0.f, 0.f, 2.f)) * M;
 			return false;
 		}
 	}
@@ -1367,10 +1426,12 @@ void USpiderMovementComponent::Corridor(float H, FVector& V)
 				CorrPush += Right * (-Sg * K * K * (FwdK > 0.f ? 0.6f : 1.f) * FMath::Min(1.f, Sp / 15.f));
 			}
 	}
-	if (CorrPush.SizeSquared() < 1e-4f) return;
+	// the probe result changes in 50 ms steps: blend it in per substep so the push never arrives as a jolt
+	CorrPushS = FMath::Lerp(CorrPushS, CorrPush, 1.f - FMath::Exp(-12.f * H));
+	if (CorrPushS.SizeSquared() < 1e-4f) return;
 	// don't fight a player deliberately steering into the wall (they want a wall-run)
-	if (MoveInput.SizeSquared() > 0.1f && -(MoveInput | CorrPush) / CorrPush.Size() / MoveInput.Size() > 0.5f) return;
-	V += CorrPush * 24.f * H;
+	if (MoveInput.SizeSquared() > 0.1f && -(MoveInput | CorrPushS) / CorrPushS.Size() / MoveInput.Size() > 0.5f) return;
+	V += CorrPushS * 24.f * H;
 }
 
 // look-ahead along the swing: a facade within ~0.9 s of travel bends the heading toward the canyon (rad this step)
@@ -1399,7 +1460,8 @@ float USpiderMovementComponent::FacadeAvoid(float H, const FVector& P, const FVe
 			}
 		}
 	}
-	return AvoidRate * H;
+	AvoidRateS = Damp(AvoidRateS, AvoidRate, 12.f, H);   // a stepped turn rate read as a twitch in the arc
+	return AvoidRateS * H;
 }
 
 // is the contact a real facade (both sides of the contact present and coplanar)? Poles / posts are not wall-runnable
@@ -1531,7 +1593,8 @@ bool USpiderMovementComponent::StepSwing(float H)
 			}
 		}
 	}
-	if (S.SideK > 0.f) { V += S.SideN * 10.f * S.SideK * H; S.Pivot += S.SideN * 3.f * S.SideK * H; }
+	S.SideKS = Damp(S.SideKS, S.SideK, 14.f, H);
+	if (S.SideKS > 1e-3f) { V += S.SideN * 10.f * S.SideKS * H; S.Pivot += S.SideN * 3.f * S.SideKS * H; }
 	// keep the pendulum in its plane: sideways velocity decays (no drift into facades)
 	V -= SideA * (V | SideA) * (1.f - FMath::Exp(-2.5f * H));
 	Corridor(H, V);
@@ -1649,7 +1712,8 @@ bool USpiderMovementComponent::StepSwing(float H)
 		{
 			const float Sp0 = V.Size();
 			V -= CN * Vn;
-			if (-Vn > 3.5f && S.KickCd <= 0.f && Sp0 > 6.f)
+			// the skip only off a real facade: a sill / sign / awning grazed by the capsule just slides (it used to kick)
+			if (-Vn > 3.5f && S.KickCd <= 0.f && Sp0 > 6.f && WideWall(CN, P - CN * 0.4f))
 			{
 				FVector Slide = V.GetSafeNormal();
 				FVector AlongW = S.Dir - CN * (S.Dir | CN); AlongW.Z = 0.f;
@@ -1668,9 +1732,11 @@ bool USpiderMovementComponent::StepSwing(float H)
 		const float F2 = FloorAtM(P.X, P.Y, P.Z - Hm + 0.4f);
 		const float Feet = P.Z - Hm;
 		if (Feet < F2 + 0.3f)
-		{
+		{   // eased lift (~85 % in 0.1 s), not a snap: the centre ray flickers over cars / props and every snap was a bump.
+			// The capsule sweep above already keeps him out of the geometry itself.
 			FHitResult Hit3;
-			SafeMoveUpdatedComponent(FVector(0.f, 0.f, (F2 + 0.3f - Feet) * M), Rot, true, Hit3);
+			const float Need = F2 + 0.3f - Feet;
+			SafeMoveUpdatedComponent(FVector(0.f, 0.f, Need * FMath::Min(1.f, Need > 0.6f ? 30.f * H : 18.f * H) * M), Rot, true, Hit3);
 			V.Z = FMath::Max(V.Z, 0.f);
 		}
 	}

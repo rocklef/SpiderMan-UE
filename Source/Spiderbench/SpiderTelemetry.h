@@ -12,6 +12,9 @@ struct FSpiderTelemetry
 {
 	void Tick(ACharacter* Ch, const USpiderMovementComponent* SM, float Dt);
 	void Summary();
+	// after the mesh is placed for this frame: how far the body trails the capsule along the travel (cm), and the jitter of
+	// the body as the camera sees it (second difference of mesh-minus-camera, cm per frame^2), while swinging
+	void Smooth(const FVector& MeshCm, const FVector& CapCm, const FVector& CamCm, const FVector& VelCm, bool bSwing);
 
 private:
 	static const TCHAR* ModeName(const ACharacter* Ch, const USpiderMovementComponent* SM);
@@ -38,6 +41,12 @@ private:
 	// web travel: unbroken time in swing / air / zip; swing durations
 	float Streak = 0.f, BestStreak = 0.f, CurSwing = 0.f, SwingTime = 0.f, LongestSwing = 0.f;
 	int32 Swings = 0;
+
+	// swing smoothness
+	double LagSum = 0.0, JitSum = 0.0;
+	float JitMax = 0.f;
+	int32 LagN = 0, JitN = 0, SmoothFrames = 0;
+	FVector PrevRel = FVector::ZeroVector, PrevD = FVector::ZeroVector;
 
 	bool bDone = false;
 };

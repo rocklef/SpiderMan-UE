@@ -23,11 +23,20 @@ class SPIDERBENCH_API ASpiderCharacter : public ACharacter
 
 public:
 	ASpiderCharacter(const FObjectInitializer& ObjectInitializer);
+	FVector WebHand(bool bRight = true) const { return HandLocation(bRight); }   // where fight webs leave from
 
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	USpiderMovementComponent* GetSpiderMovement() const;
+	// the boss fight (BruteFight.h): a combat pose held for Hold seconds (clip path under /Game/Character/Animation),
+	// camera trauma, and the test pilot's stick
+	void PlayCombat(const TCHAR* Path, float Hold, float Rate = 1.f, bool bLoop = false);
+	void AddShake(float Trauma) { ShakeTrauma = FMath::Min(1.5f, ShakeTrauma + Trauma); }
+	FVector2D FightMove = FVector2D::ZeroVector;
+	bool bFightMove = false;
+	bool bInFight = false;            // the boss fight is on: wider camera that frames Rhino, guard stance at rest
+	FVector FightFocus = FVector::ZeroVector;
 
 	// content folder the imported Spider-Man glTF (skeletal mesh + animation clips) lives in
 	UPROPERTY(EditAnywhere, Category = "Spider")
@@ -59,6 +68,8 @@ private:
 	void BuildInput();
 	void LoadCharacterAssets();
 	void UpdateWeb(float DeltaTime);
+	void PostMoveUpdate(float DeltaTime);   // mesh / camera / anim, run by the movement component after it moved
+	uint64 PostMoveFrame = 0;
 	void UpdateBody(float DeltaTime);
 	void UpdateCamera(float DeltaTime);
 	void UpdateAnimation(float DeltaTime);
@@ -87,6 +98,17 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> JumpAction;
 	UPROPERTY() TObjectPtr<UInputAction> SwingAction;
 	UPROPERTY() TObjectPtr<UInputAction> ZipAction;
+	UPROPERTY() TObjectPtr<UInputAction> AttackAction;
+	UPROPERTY() TObjectPtr<UInputAction> WebStrikeAction;
+	UPROPERTY() TObjectPtr<UInputAction> DodgeAction;
+	UPROPERTY() TObjectPtr<UInputAction> BossAction;
+	void OnAttack(const FInputActionValue& Value);
+	void OnWebStrike(const FInputActionValue& Value);
+	void OnDodge(const FInputActionValue& Value);
+	void OnBoss(const FInputActionValue& Value);
+	FName CombatClip = NAME_None;
+	float CombatT = 0.f, CombatRate = 1.f, ShakeTrauma = 0.f;
+	bool bCombatLoop = false;
 
 	UPROPERTY() TMap<FName, TObjectPtr<UAnimSequence>> Clips;
 
@@ -144,6 +166,12 @@ private:
 	int32 MxLadder = 0;      // this swing's pose ladder: 0 two-handed, 1 one-handed spin on the web hand, 2 the kick
 	bool MxKickRight = true;
 	bool MxLeap = false;     // this air time began with a point / anchor launch (the leap pose on the rise)
+	int32 MxCrawlDir = -1, MxLastCrawlDir = 0;   // wall crawl direction sector (0 = up the wall, clockwise in 45 deg steps)
+	float MxCrawlDirT = 0.f;
+	bool MxPullEntry = false;                    // this swing starts with the web pull / web shot move instead of the plain grab
+	FName MxZipFly = NAME_None;                  // this zip's flight clip (straight, twirl, swirls)
+	FName MxFlailClip = NAME_None;               // the flail after a plain release
+	FName MxSpinClip = NAME_None; float MxSpinAt = 0.f;   // a mid-air spin / swirl this air time, and when it starts (s into the air)
 	bool MxFlail = false;    // this air time began with a release and no trick (arms flail for a moment)
 	int32 MxTier = 0;   // ground loco: 0 idle, 1 walk, 2 jog, 3 sprint (hysteresis + minimum hold)
 	FName MxLandClip = NAME_None, MxSwingEntry = NAME_None;

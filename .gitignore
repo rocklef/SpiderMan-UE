@@ -12,3 +12,7 @@ __pycache__/
 # City Sample Vehicles (Epic, Fab; ~5 GB): copy cars + vans from the launcher VaultCache, then run
 # Tools/prep_csv_vehicles.py and Tools/make_vehicle_paints.py
 Content/CitySampleVehicles/
+
+# ChoreoRoom web build (rebuild with: node Tools/build_web.mjs) and its Vercel project link
+ChoreoRoom/dist/
+ChoreoRoom/node_modules/

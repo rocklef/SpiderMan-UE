@@ -85,8 +85,26 @@ void FSpiderTelemetry::Tick(ACharacter* Ch, const USpiderMovementComponent* SM, 
 	}
 }
 
+void FSpiderTelemetry::Smooth(const FVector& MeshCm, const FVector& CapCm, const FVector& CamCm, const FVector& VelCm, bool bSwing)
+{
+	if (!bSwing || T < 5.0) { SmoothFrames = 0; return; }
+	const FVector Hv = VelCm.GetSafeNormal2D();
+	if (!Hv.IsNearlyZero()) { LagSum += -((MeshCm - CapCm) | Hv); LagN++; }
+	const FVector Rel = MeshCm - CamCm;
+	const FVector D = Rel - PrevRel;
+	if (SmoothFrames >= 2)
+	{
+		const float J = (D - PrevD).Size();
+		JitSum += J; JitN++; JitMax = FMath::Max(JitMax, J);
+	}
+	PrevRel = Rel; PrevD = D; SmoothFrames++;
+}
+
 void FSpiderTelemetry::Summary()
 {
+	if (!bDone && T >= 1.0 && (LagN || JitN))
+		UE_LOG(LogTemp, Display, TEXT("SB_KPI smooth swing_frames=%d mesh_lag=%.1fcm jitter mean=%.2fcm max=%.1fcm"),
+			JitN, LagN ? LagSum / LagN : 0.0, JitN ? JitSum / JitN : 0.0, JitMax);
 	if (bDone || T < 1.0) return;
 	bDone = true;
 	FString Modes;

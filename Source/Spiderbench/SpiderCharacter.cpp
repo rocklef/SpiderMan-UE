@@ -1,4 +1,5 @@
 #include "SpiderCharacter.h"
+#include "BruteFight.h"
 #include "SpiderMovementComponent.h"
 #include "SpiderAnimInstance.h"
 #include "Camera/CameraComponent.h"
@@ -60,7 +61,7 @@ ASpiderCharacter::ASpiderCharacter(const FObjectInitializer& ObjectInitializer)
 	// sunlit facade next to a shaded canyon: compress highlights and shadows locally so diving into the shade does not
 	// blow the sunlit suit out to white, and keep bloom off the web
 	FollowCamera->PostProcessSettings.bOverride_LocalExposureHighlightContrastScale = true;
-	FollowCamera->PostProcessSettings.LocalExposureHighlightContrastScale = 0.55f;
+	FollowCamera->PostProcessSettings.LocalExposureHighlightContrastScale = 0.4f;   // sunlit patches next to shade no longer blow the suit out
 	FollowCamera->PostProcessSettings.bOverride_LocalExposureShadowContrastScale = true;
 	FollowCamera->PostProcessSettings.LocalExposureShadowContrastScale = 0.75f;
 	FollowCamera->PostProcessSettings.bOverride_BloomIntensity = true;
@@ -438,6 +439,10 @@ void ASpiderCharacter::BuildInput()
 	JumpAction = MakeAction(EInputActionValueType::Boolean);
 	SwingAction = MakeAction(EInputActionValueType::Boolean);
 	ZipAction = MakeAction(EInputActionValueType::Boolean);
+	AttackAction = MakeAction(EInputActionValueType::Boolean);
+	WebStrikeAction = MakeAction(EInputActionValueType::Boolean);
+	DodgeAction = MakeAction(EInputActionValueType::Boolean);
+	BossAction = MakeAction(EInputActionValueType::Boolean);
 
 	auto MapMove = [this](FKey Key, bool bSwizzle, bool bNegate)
 	{
@@ -465,6 +470,14 @@ void ASpiderCharacter::BuildInput()
 	Mapping->MapKey(ZipAction, EKeys::E);
 	Mapping->MapKey(ZipAction, EKeys::MiddleMouseButton);
 	Mapping->MapKey(ZipAction, EKeys::Gamepad_FaceButton_Top);
+	// the boss fight: attack, web strike, dodge, and B to summon him / rematch
+	Mapping->MapKey(AttackAction, EKeys::LeftMouseButton);
+	Mapping->MapKey(AttackAction, EKeys::Gamepad_FaceButton_Left);
+	Mapping->MapKey(WebStrikeAction, EKeys::F);
+	Mapping->MapKey(WebStrikeAction, EKeys::Gamepad_RightShoulder);
+	Mapping->MapKey(DodgeAction, EKeys::C);
+	Mapping->MapKey(DodgeAction, EKeys::Gamepad_FaceButton_Right);
+	Mapping->MapKey(BossAction, EKeys::B);
 }
 
 void ASpiderCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -485,10 +498,25 @@ void ASpiderCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCom
 		EIC->BindAction(SwingAction, ETriggerEvent::Started, this, &ASpiderCharacter::OnSwingStart);
 		EIC->BindAction(SwingAction, ETriggerEvent::Completed, this, &ASpiderCharacter::OnSwingStop);
 		EIC->BindAction(ZipAction, ETriggerEvent::Started, this, &ASpiderCharacter::OnZipStart);
+		EIC->BindAction(AttackAction, ETriggerEvent::Started, this, &ASpiderCharacter::OnAttack);
+		EIC->BindAction(WebStrikeAction, ETriggerEvent::Started, this, &ASpiderCharacter::OnWebStrike);
+		EIC->BindAction(DodgeAction, ETriggerEvent::Started, this, &ASpiderCharacter::OnDodge);
+		EIC->BindAction(BossAction, ETriggerEvent::Started, this, &ASpiderCharacter::OnBoss);
 	}
 }
 
 void ASpiderCharacter::OnMove(const FInputActionValue& Value) { MoveAxis = Value.Get<FVector2D>(); }
+void ASpiderCharacter::OnAttack(const FInputActionValue& Value) { if (ABruteFight* F = ABruteFight::Get()) F->PlayerAttack(); }
+void ASpiderCharacter::OnWebStrike(const FInputActionValue& Value) { if (ABruteFight* F = ABruteFight::Get()) F->PlayerWeb(); }
+void ASpiderCharacter::OnDodge(const FInputActionValue& Value) { if (ABruteFight* F = ABruteFight::Get()) F->PlayerDodge(); }
+void ASpiderCharacter::OnBoss(const FInputActionValue& Value) { if (ABruteFight* F = ABruteFight::Get()) F->Summon(); }
+
+void ASpiderCharacter::PlayCombat(const TCHAR* Path, float Hold, float Rate, bool bLoop)
+{
+	CombatClip = FName(*FString::Printf(TEXT("tr:%s"), Path));
+	CombatT = Hold; CombatRate = Rate; bCombatLoop = bLoop;
+	if (!Clip(CombatClip)) UE_LOG(LogTemp, Warning, TEXT("SB_FIGHT no combat clip %s"), Path);
+}
 void ASpiderCharacter::OnMoveStop(const FInputActionValue& Value) { MoveAxis = FVector2D::ZeroVector; }
 
 void ASpiderCharacter::OnLook(const FInputActionValue& Value)
@@ -529,7 +557,12 @@ void ASpiderCharacter::OnSwingStop(const FInputActionValue& Value) { GetSpiderMo
 void ASpiderCharacter::Tick(float DeltaTime)
 {
 	USpiderMovementComponent* SM = GetSpiderMovement();
+	// last frame as rendered (mesh placed, spring arm settled, nothing moved yet): body vs capsule and vs camera
+	if (FollowCamera) Telemetry.Smooth(GetMesh()->GetComponentLocation(), GetActorLocation(), FollowCamera->GetComponentLocation(), GetVelocity(), SM->IsSwinging());
 	if (bAutoSwing) TickAutoSwing(DeltaTime);
+	if (bFightMove) MoveAxis = FightMove;
+	CombatT -= DeltaTime;
+	ShakeTrauma = FMath::Max(0.f, ShakeTrauma - DeltaTime * 1.8f);
 	const FRotator YawRot(0.f, GetControlRotation().Yaw, 0.f);
 	const FVector Fwd = FRotationMatrix(YawRot).GetUnitAxis(EAxis::X);
 	const FVector Right = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
@@ -546,6 +579,17 @@ void ASpiderCharacter::Tick(float DeltaTime)
 	SM->TickSpider(DeltaTime);
 
 	Super::Tick(DeltaTime);
+	static const bool bOldTick = FParse::Param(FCommandLine::Get(), TEXT("OldTick"));   // -OldTick: the old order (A/B test)
+	if (!bOldTick && !SM->OnPostMove) SM->OnPostMove = [this](float Dt) { PostMoveUpdate(Dt); };
+	// safety net: if the movement component did not tick last frame (disabled / paused), update the visuals here
+	if (bOldTick || PostMoveFrame + 1 < GFrameCounter) PostMoveUpdate(DeltaTime);
+}
+
+void ASpiderCharacter::PostMoveUpdate(float DeltaTime)
+{
+	if (PostMoveFrame == GFrameCounter) return;
+	PostMoveFrame = GFrameCounter;
+	USpiderMovementComponent* SM = GetSpiderMovement();
 	Telemetry.Tick(this, SM, DeltaTime);
 
 	UpdateWeb(DeltaTime);
@@ -727,7 +771,8 @@ void ASpiderCharacter::UpdateBody(float DeltaTime)
 			// wall normal, facing the way he moves along it (kept while he holds still: no standing up off the wall), soles
 			// on the wall. The original project rotated the whole character onto the wall the same way.
 			if (!bWasOnWall) WrHead = FVector::UpVector;
-			if (Head.Size() > 30.f) WrHead = WrHead + (Head.GetSafeNormal() - WrHead) * (1.f - FMath::Exp(-8.f * DeltaTime));
+			if (!W.bAuto) WrHead = WrHead + (FVector::UpVector - WrHead) * (1.f - FMath::Exp(-8.f * DeltaTime));   // the climb: head up the wall; the crawl clip's direction (F/B/L/R/diagonals) shows where he goes
+			else if (Head.Size() > 30.f) WrHead = WrHead + (Head.GetSafeNormal() - WrHead) * (1.f - FMath::Exp(-8.f * DeltaTime));
 			WrHead = (WrHead - N * (WrHead | N)).GetSafeNormal();
 			if (WrHead.IsNearlyZero()) WrHead = FVector::UpVector;
 			Target = FRotationMatrix::MakeFromZX(N, WrHead).ToQuat();
@@ -865,18 +910,20 @@ void ASpiderCharacter::UpdateCamera(float DeltaTime)
 	if (Controller && !bAutoSwing && (LookIdleT > 0.6f || (bSwingCam && LookIdleT > 0.25f)) && V.Size2D() / M > 6.f && !SM->IsMovingOnGround())
 	{
 		FRotator R = Controller->GetControlRotation();
-		const float A = (1.f - FMath::Exp(-(bSwingCam ? 3.5f : 2.2f) * DeltaTime)) * FMath::Clamp((LookIdleT - (bSwingCam ? 0.25f : 0.6f)) / 0.5f, 0.f, 1.f);
+		const float A = (1.f - FMath::Exp(-(bSwingCam ? 4.5f : 2.2f) * DeltaTime)) * FMath::Clamp((LookIdleT - (bSwingCam ? 0.25f : 0.6f)) / 0.5f, 0.f, 1.f);
 		R.Yaw += FMath::FindDeltaAngleDegrees(R.Yaw, V.Rotation().Yaw) * A;
 		const float CurP = FRotator::NormalizeAxis(R.Pitch);
-		R.Pitch = CurP + (FMath::Clamp(V.Z / M * 0.25f - 6.f, -22.f, 8.f) - CurP) * A * 0.6f;   // near level: see him and the street ahead, not the top of his head
+		R.Pitch = CurP + (FMath::Clamp(V.Z / M * 0.25f - 6.f, -22.f, 8.f) - CurP) * A * (bSwingCam ? 0.72f : 0.6f);   // keep Spider-Man and the path ahead in frame
 		Controller->SetControlRotation(R);
 	}
 
-	// FOV punch through the bottom of each arc and on every release
+	// Cinematic chase framing: open the lens through the swing arc, then settle on landing.
+	float SwingBank = 0.f;
 	if (SM->IsSwinging())
 	{
 		const FSpiderSwing& S = SM->GetSwing();
 		if (PrevPhase < 0.f && S.Phase >= 0.f && S.TautT > 0.1f) FovKick += 1.f + 1.5f * K;
+		SwingBank = FMath::Clamp((S.Phase - 0.5f) * 2.f, -1.f, 1.f) * (S.bRightHand ? -1.f : 1.f) * 5.f;
 		PrevPhase = S.Phase;
 	}
 	else
@@ -885,14 +932,20 @@ void ASpiderCharacter::UpdateCamera(float DeltaTime)
 		PrevPhase = 0.f;
 	}
 	FovKick = FMath::Min(FovKick * FMath::Exp(-2.5f * DeltaTime), 3.f);
-	FollowCamera->SetFieldOfView(FMath::Lerp(FollowCamera->FieldOfView, 70.f + 5.f * K + FovKick   /* toned down: at 94 deg he read ~40% smaller */, 1.f - FMath::Exp(-4.f * DeltaTime)));
-	CameraBoom->TargetArmLength = FMath::Lerp(CameraBoom->TargetArmLength, SM->IsMovingOnGround() ? 360.f : 330.f + 25.f * K, 1.f - FMath::Exp(-2.f * DeltaTime));
+	// in the fight the camera backs off and rises with the distance to Rhino, so a 4.5 m brute fits in frame
+	const float FoeD = bInFight ? FVector::Dist2D(GetActorLocation(), FightFocus) : 0.f;
+	FollowCamera->SetFieldOfView(FMath::Lerp(FollowCamera->FieldOfView, (bSwingCam ? 78.f + 8.f * K : 70.f + 5.f * K) + FovKick + (bInFight ? 6.f : 0.f), 1.f - FMath::Exp(-4.f * DeltaTime)));
+	const float ChaseArm = bInFight ? FMath::Clamp(420.f + 0.35f * FoeD, 480.f, 900.f)
+		: SM->IsMovingOnGround() ? 360.f : bSwingCam ? 430.f + 40.f * K : 330.f + 25.f * K;
+	CameraBoom->TargetArmLength = FMath::Lerp(CameraBoom->TargetArmLength, ChaseArm, 1.f - FMath::Exp(-2.f * DeltaTime));
 	// airborne the camera rides above him, looking down into the arc instead of up from the street
-	const float Lift = SM->IsMovingOnGround() ? 45.f : 35.f + 15.f * K;
+	const float Lift = bInFight ? 150.f : SM->IsMovingOnGround() ? 45.f : bSwingCam ? 65.f + 20.f * K : 35.f + 15.f * K;
 	// swinging: the camera sits off the shoulder away from the web hand, so the arc and the web both read
-	const float Side = bSwingCam ? (SM->GetSwing().bRightHand ? -70.f : 70.f) : 0.f;
+	const float Side = bSwingCam ? (SM->GetSwing().bRightHand ? -95.f : 95.f) : 0.f;
 	CameraBoom->SocketOffset.Y = FMath::Lerp(CameraBoom->SocketOffset.Y, Side, 1.f - FMath::Exp(-2.f * DeltaTime));
 	CameraBoom->SocketOffset.Z = FMath::Lerp(CameraBoom->SocketOffset.Z, Lift, 1.f - FMath::Exp(-2.5f * DeltaTime));
+	const float CameraRoll = FMath::FInterpTo(FollowCamera->GetRelativeRotation().Roll, SwingBank, DeltaTime, 5.f);
+	FollowCamera->SetRelativeRotation(FRotator(0.f, 0.f, CameraRoll));
 
 	// never render the camera inside him (pressed against a wall the boom can collapse onto the body)
 	GetMesh()->SetVisibility(FVector::Dist(FollowCamera->GetComponentLocation(), GetActorLocation()) > 85.f, true);
@@ -906,7 +959,7 @@ void ASpiderCharacter::UpdateCamera(float DeltaTime)
 	// roll into turns, and a light buffet at high speed
 	const float RollTarget = SM->IsMovingOnGround() ? 0.f : FMath::Clamp(YawRate * 0.05f, -9.f, 9.f);
 	CamRoll = FMath::Lerp(CamRoll, RollTarget, 1.f - FMath::Exp(-4.f * DeltaTime));
-	const float Shake = FMath::Clamp((Sp - 30.f) / 35.f, 0.f, 1.f) * 3.f;
+	const float Shake = FMath::Clamp((Sp - 30.f) / 35.f, 0.f, 1.f) * 3.f + ShakeTrauma * ShakeTrauma * 26.f;   // + boss fight impacts
 	const float Tt = GetWorld()->GetTimeSeconds();
 	FollowCamera->SetRelativeLocationAndRotation(
 		FVector(0.f, FMath::PerlinNoise1D(Tt * 9.1f) * Shake, FMath::PerlinNoise1D(Tt * 7.3f + 17.f) * Shake),
@@ -1387,13 +1440,16 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 	auto T = [](const TCHAR* P) { return FName(*FString::Printf(TEXT("tr:%s"), P)); };
 	auto Len = [this](FName N) { const UAnimSequence* A = Clip(N); return A ? A->GetPlayLength() : 0.f; };
 	if (SAI) SAI->SetExtras({});
+	if (CombatT > 0.f && Clip(CombatClip)) { PlayClip(CombatClip, bCombatLoop, CombatRate, 0.08f); return; }   // the boss fight's moves
 
 	if (SM->IsSwinging())
 	{
 		const FSpiderSwing& S = SM->GetSwing();
-		const FName Entry = S.bRightHand ? T(TEXT("WebSwinging/Transition/ToSwing/RightHand_Transition")) : T(TEXT("WebSwinging/Transition/ToSwing/LeftHand_Transition"));
+		FName Entry = S.bRightHand ? T(TEXT("WebSwinging/Transition/ToSwing/RightHand_Transition")) : T(TEXT("WebSwinging/Transition/ToSwing/LeftHand_Transition"));
 		if (MxSwingT <= 0.f)
-		{   // this swing's style: 40 % two-handed, 40 % one-handed on the web hand, 20 % the kick (never three alike in a row)
+		{   // a third of the swings open with the web-shot / web-pull move (0.98 s, the arm throws the web and hauls on it)
+			MxPullEntry = FMath::FRand() < 0.35f;
+			// this swing's style: 40 % two-handed, 40 % one-handed on the web hand, 20 % the kick (never three alike in a row)
 			static int32 Same = 0;
 			const float R = FMath::FRand();
 			const int32 Pick = R < 0.4f ? 0 : R < 0.8f ? 1 : 2;
@@ -1404,7 +1460,12 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 		}
 		MxSwingPh = MxSwingT <= 0.f ? S.Phase : FMath::FInterpTo(MxSwingPh, S.Phase, DeltaTime, 8.f);
 		MxSwingT += DeltaTime;
-		MxAirT = 0.f; MxJumped = false; MxMinVz = 0.f; MxFlip = NAME_None; MxLeap = MxFlail = false;
+		MxAirT = 0.f; MxJumped = false; MxMinVz = 0.f; MxFlip = NAME_None; MxLeap = MxFlail = false; MxSpinClip = NAME_None;
+		if (MxPullEntry)
+		{   // the animated ones (WebShotSwing_R, WebPullSwing_L_1); the other two of the folder are single poses
+			const FName Pull = T(S.bRightHand ? TEXT("WebSwinging/Swings/WebPullSwing/WebShotSwing_R") : TEXT("WebSwinging/Swings/WebPullSwing/WebPullSwing_L_1"));
+			if (Len(Pull) > 0.5f) Entry = Pull;
+		}
 		if (MxSwingT < Len(Entry) * 0.9f) { PlayClip(Entry, false, 1.f, 0.1f); return; }
 		// each ladder runs from the back of the arc (feet trailing) to the front (feet up ahead); measured from the poses
 		TArray<FName> Ladder;
@@ -1435,15 +1496,30 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 		return;
 	}
 	MxSwingT = 0.f;
+	if (!SM->IsZipping()) MxZipFly = NAME_None;
 
 	if (SM->IsZipping())
-	{   // pull on the webs (0.41 s), the flat superman flight along the path, the reach for the ledge at the catch
+	{   // pull on the webs (0.41 s), the flight along the path, the reach for the ledge at the catch
 		const FSpiderZip& Z = SM->GetZip();
-		MxAirT = 0.f; MxJumped = false; MxLeap = MxFlail = false;
+		MxAirT = 0.f; MxJumped = false; MxLeap = MxFlail = false; MxSpinClip = NAME_None;
 		const FName Pull = T(TEXT("Zip_To/ZipPull"));
 		if (Z.T < Len(Pull) * 0.95f) { PlayClip(Pull, false, 1.f, 0.08f); return; }
 		if (!Z.bWallZip && Z.Phase == ESpiderZipPhase::Catch) { PlayClip(T(TEXT("Zip_To/FlyPose_End")), true, 0.f, 0.15f); return; }
-		PlayClip(T(TEXT("Zip_To/FlyPose_Straight")), true, 0.f, 0.18f);
+		if (MxZipFly.IsNone())
+		{   // this zip's flight: the flat superman line, or on a long one a twirl / swirl (the original's Zip_To_FlightType).
+			// Single poses are held (rate 0); the animated ones (twirl 0.96 s, swirls 2.3-2.8 s) play through.
+			MxZipFly = T(TEXT("Zip_To/FlyPose_Straight"));
+			if (!Z.bWallZip && Z.Len > 18.f)
+			{
+				const float R = FMath::FRand();
+				if (R < 0.2f) MxZipFly = T(TEXT("Zip_To/HorizontalSwirl"));
+				else if (R < 0.4f) MxZipFly = T(TEXT("Unsorted/VerticalSwirl1"));
+				else if (R < 0.55f) MxZipFly = T(TEXT("Unsorted/FlyPoseTwirl"));
+				if (!Clip(MxZipFly)) MxZipFly = T(TEXT("Zip_To/FlyPose_Straight"));
+			}
+		}
+		const bool bAnimatedFly = Len(MxZipFly) > 0.3f;
+		PlayClip(MxZipFly, true, bAnimatedFly ? 1.f : 0.f, 0.18f);
 		return;
 	}
 
@@ -1464,8 +1540,30 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 			PlayClip(T(bUpOnRight ? TEXT("WallRunning/WallRun_Right") : TEXT("WallRunning/WallRun_Left")), true, FMath::Clamp(Ws / 9.f, 0.8f, 1.6f), 0.12f);
 			return;
 		}
-		if (Ws > 0.3f) { PlayClip(T(TEXT("WallRunning/LowCrawl_F")), true, FMath::Clamp(Ws / 2.f, 0.5f, 3.f), 0.2f); return; }
-		PlayClip(T(TEXT("WallRunning/Idles/LowCrawl_LF")), true, 1.f, 0.3f);   // the climb idle: still on the wall, breathing
+		if (Ws > 0.3f)
+		{   // the body keeps its head up the wall (UpdateBody), so the crawl clip is picked by where he moves relative to it:
+			// forward / back / left / right and the four diagonals (the original's WallRunCrawl_BS)
+			const FVector Up = (FVector::UpVector - N * (FVector::UpVector | N)).GetSafeNormal();
+			const FVector Rg = FVector::CrossProduct(N, Up).GetSafeNormal();
+			const float Fw = (Along | Up) / M, Rt = (Along | Rg) / M;
+			static const TCHAR* Dir8[] = { TEXT("F"), TEXT("FR"), TEXT("R"), TEXT("BR"), TEXT("B"), TEXT("BL"), TEXT("L"), TEXT("FL") };
+			const int32 Sector = (FMath::RoundToInt(FMath::RadiansToDegrees(FMath::Atan2(Rt, Fw)) / 45.f) + 8) % 8;
+			// hysteresis: stay on the current direction until the new one has held a moment (no flicker at the sector edges)
+			if (Sector != MxCrawlDir) { MxCrawlDirT += DeltaTime; if (MxCrawlDirT > 0.12f || MxCrawlDir < 0) { MxCrawlDir = Sector; MxCrawlDirT = 0.f; } }
+			else MxCrawlDirT = 0.f;
+			FName Crawl = T(*FString::Printf(TEXT("WallRunning/LowCrawl_%s"), Dir8[MxCrawlDir]));
+			if (!Clip(Crawl)) Crawl = T(TEXT("WallRunning/LowCrawl_F"));
+			PlayClip(Crawl, true, FMath::Clamp(Ws / 2.f, 0.5f, 3.f), 0.2f);
+			MxLastCrawlDir = MxCrawlDir;
+			return;
+		}
+		if (MxCrawlDir >= 0) { MxLastCrawlDir = MxCrawlDir; MxCrawlDir = -1; }
+		{   // the climb idle for the way he was last moving (back / left / right), else the up-the-wall breathing one
+			static const TCHAR* Idle[] = { TEXT("LowCrawl_LF"), TEXT("LowCrawl_LF"), TEXT("CrawlIdle_R"), TEXT("CrawlIdle_R"), TEXT("CrawlIdle_B"), TEXT("CrawlIdle_L"), TEXT("CrawlIdle_L"), TEXT("LowCrawl_LF") };
+			FName I = T(*FString::Printf(TEXT("WallRunning/Idles/%s"), Idle[FMath::Clamp(MxLastCrawlDir, 0, 7)]));
+			if (!Clip(I)) I = T(TEXT("WallRunning/Idles/LowCrawl_LF"));
+			PlayClip(I, true, 1.f, 0.3f);
+		}
 		return;
 	}
 
@@ -1504,12 +1602,23 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 					}
 				}
 				MxFlail = MxFlip.IsNone() && Hs > 8.f;   // a plain release at speed: arms and legs flail for a moment
+				if (MxFlail) MxFlailClip = T(FMath::FRand() < 0.6f ? TEXT("Unsorted/MyFlail1") : TEXT("Unsorted/Flair"));   // quick flail (1.0 s) or the long one (2.45 s)
+				// a spin / swirl in the long ones: only with the height and speed for it, and not after a flip
+				if (MxFlip.IsNone() && Hm > 12.f && Hs > 12.f && FMath::FRand() < 0.4f)
+				{
+					const float R = FMath::FRand();
+					MxSpinClip = T(R < 0.4f ? TEXT("Unsorted/FlyPoseTwirl") : R < 0.7f ? TEXT("Unsorted/VerticalSwirl1") : TEXT("Zip_To/HorizontalSwirl"));
+					if (!Clip(MxSpinClip)) MxSpinClip = NAME_None;
+					MxSpinAt = MxFlail ? 0.75f : 0.35f;   // after the flail
+				}
 			}
 		}
 		if (!MxFlip.IsNone() && MxAirT < Len(MxFlip) * 0.95f) { PlayClip(MxFlip, false, 1.f, 0.1f); return; }
 		if (!MxJumped && !MxLeap && MxAirT < 0.15f && SM->GetTimeSinceRelease() > 0.5f) return;   // a curb drop
 		if (MxLeap && MxAirT < 0.7f && Vz > 0.f) { PlayClip(T(TEXT("WebSwinging/Transition/FromSwing/Dynamic/DynamicLeap")), true, 0.f, 0.12f); return; }
-		if (MxFlail && MxAirT < 0.7f) { PlayClip(T(TEXT("Unsorted/MyFlail1")), true, 1.3f, 0.12f); return; }
+		if (MxFlail && MxAirT < 0.7f) { PlayClip(Clip(MxFlailClip) ? MxFlailClip : T(TEXT("Unsorted/MyFlail1")), true, 1.3f, 0.12f); return; }
+		if (!MxSpinClip.IsNone() && MxAirT >= MxSpinAt && MxAirT < MxSpinAt + Len(MxSpinClip) * 0.95f && Vz > -14.f && Hm > 6.f)
+		{ PlayClip(MxSpinClip, false, 1.f, 0.15f); return; }   // the spin / swirl plays through once
 		// the air pose by vertical speed and height (the original's BS_Airtime): rising arms up, the apex, falling, reaching
 		// for the ground when it is close, skydive when falling fast, head-first when diving steeply; a long slow fall loops
 		FName Pose = T(TEXT("AirTime/Apex_F"));
@@ -1530,7 +1639,7 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 		MxLandT = 0.f;
 		PlayClip(MxLandClip, false, Hs > 8.f ? 1.3f : 1.f, 0.08f);
 	}
-	MxAirT = 0.f; MxMinVz = 0.f; MxJumped = false; MxFlip = NAME_None; MxLeap = MxFlail = false;
+	MxAirT = 0.f; MxMinVz = 0.f; MxJumped = false; MxFlip = NAME_None; MxLeap = MxFlail = false; MxSpinClip = NAME_None;
 	MxLandT += DeltaTime;
 	const bool bRoll = MxLandClip == T(TEXT("Unsorted/RollForward1")) || MxLandClip == T(TEXT("Unsorted/SmallRoll"));
 	if (!MxLandClip.IsNone() && MxLandT < Len(MxLandClip) * (bRoll ? 0.85f / 1.3f : 0.85f) && (Hs < 6.f || bRoll)) { PlayClip(MxLandClip, false, bRoll ? 1.3f : 1.f, 0.08f); return; }
@@ -1545,6 +1654,8 @@ void ASpiderCharacter::UpdateTraversalAnimation(float DeltaTime)
 	{
 	case 3: PlayClip(T(TEXT("Locomotion/Running")), true, FMath::Clamp(Hs / 8.f, 0.8f, 1.4f), 0.2f); return;
 	case 2: PlayClip(T(TEXT("Locomotion/Jog_Forward1")), true, FMath::Clamp(Hs / 4.f, 0.5f, 1.5f), 0.2f); return;
-	default: PlayClip(T(TEXT("Locomotion/Idle/Ground_Idle")), true, 1.f, 0.3f); return;
+	default:
+		if (bInFight) { PlayClip(T(TEXT("Combat/ualPunchEnter")), false, 1.f, 0.25f); return; }   // fists up, not arms out
+		PlayClip(T(TEXT("Locomotion/Idle/Ground_Idle")), true, 1.f, 0.3f); return;
 	}
 }

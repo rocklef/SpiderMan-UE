@@ -1,4 +1,5 @@
 #include "SpiderHUD.h"
+#include "BruteFight.h"
 #include "Misc/CommandLine.h"
 #include "Misc/App.h"
 #include "SpiderCharacter.h"
@@ -49,6 +50,7 @@ void ASpiderHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	if (FParse::Param(FCommandLine::Get(), TEXT("Cinematic"))) return;   // clean frames for video capture
+	if (ABruteFight* F = ABruteFight::Get()) F->DrawHUD(this, Canvas);   // the boss fight
 	if (Canvas && Veil > 0.f)
 	{   // startup: black until 20 smooth frames in a row (the first second's shader / streaming hitches stay hidden),
 		// then a 0.4 s fade in; never longer than 4 s

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rhino Room - fight choreography</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Rhino Room">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<script>
+  // phones and tablets get the landscape, full-screen layout (decided before anything paints)
+  if (matchMedia('(pointer: coarse)').matches) document.documentElement.classList.add('m');
+</script>
+<style>
+  :root { --red: #d01f1f; --ink: #1d1f22; --paper: #ffffff; --line: #e3e5e8; --bar: 46px;
+          --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+  html.m { --bar: 0px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #e9edf1; font: 13px/1.3 "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  html.m body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #bar { position: fixed; top: 0; left: 0; right: 0; height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--paper); border-bottom: 3px solid var(--red); z-index: 5; }
+  #bar b { font-size: 15px; letter-spacing: .04em; margin-right: 6px; }
+  #bar b span, .word span { color: var(--red); }
+  #bar label { display: flex; align-items: center; gap: 5px; color: #555; }
+  #bar select, #bar input, #bar button { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); }
+  #bar input[type=number] { width: 64px; }
+  #bar button { cursor: pointer; }
+  #bar button.on { background: var(--red); color: #fff; border-color: var(--red); }
+  #bar .sp { flex: 1; }
+  canvas { position: fixed; top: var(--bar); left: 0; display: block; touch-action: none; }
+  .view { position: fixed; pointer-events: none; overflow: hidden; }
+  .tag { position: absolute; left: 10px; top: 8px; background: rgba(255,255,255,.92); padding: 6px 9px; border-left: 3px solid var(--red); min-width: 250px; }
+  .tag .row { display: flex; align-items: center; gap: 8px; margin: 2px 0; }
+  .tag .nm { width: 92px; font-weight: 600; }
+  .tag .hp { width: 90px; height: 6px; background: #e4e4e4; position: relative; }
+  .tag .hp i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--red); }
+  .tag .hp.s i { background: #1d1f22; }
+  .tag .st { color: #555; font-size: 12px; }
+  .tag .meta { color: #888; font-size: 11px; margin-top: 2px; }
+  .banner { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-weight: 800; letter-spacing: .06em; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.45); transition: opacity .25s; }
+  .banner::after { content: ""; display: block; width: 120px; height: 3px; margin: 8px auto 0; background: var(--red); }
+  .feed { position: absolute; right: 10px; top: 8px; width: 230px; background: rgba(255,255,255,.92); padding: 6px 9px; font-size: 12px; }
+  .feed div { padding: 1px 0; border-bottom: 1px solid #f0f0f0; }
+  .feed div em { color: var(--red); font-style: normal; margin-right: 4px; }
+  #help { position: fixed; left: 10px; bottom: 10px; background: rgba(255,255,255,.92); padding: 6px 10px; font-size: 12px; color: #555; z-index: 4; }
+  #pad, #start, #rotate, #hint, #sheetX { display: none; }
+
+  /* ---------------- phone / tablet: landscape, full screen, thumb controls ---------------- */
+  html.m #help { display: none; }
+  html.m .tag { left: calc(8px + var(--sl)); top: 8px; min-width: 0; padding: 5px 8px; font-size: 11px; }
+  html.m .tag .nm { width: 74px; }
+  html.m .tag .hp { width: 76px; }
+  html.m .tag .st { font-size: 11px; }
+  html.m .feed { right: calc(8px + var(--sr)); top: 8px; width: 190px; font-size: 11px; padding: 4px 8px; }
+  html.m .feed div:nth-child(n+4) { display: none; }
+  html.m .banner { font-size: 22px !important; }
+  /* the top bar becomes a settings sheet that slides in from the right */
+  html.m #bar { top: 0; bottom: 0; left: auto; right: 0; height: auto; width: min(340px, 52vw); flex-direction: column; align-items: stretch; gap: 10px;
+                padding: 16px calc(16px + var(--sr)) calc(16px + var(--sb)) 16px; border-bottom: 0; border-left: 3px solid var(--red);
+                overflow-y: auto; transform: translateX(105%); transition: transform .22s ease-out; z-index: 20; box-shadow: -8px 0 24px rgba(0,0,0,.12); }
+  html.m #bar.open { transform: none; }
+  html.m #bar b { font-size: 18px; margin: 0 0 4px; }
+  html.m #bar label { justify-content: space-between; font-size: 14px; }
+  html.m #bar select, html.m #bar input, html.m #bar button { min-height: 40px; font-size: 15px; padding: 6px 10px; border-radius: 8px; }
+  html.m #bar label select, html.m #bar label input { width: 58%; }
+  html.m #bar .sp { display: none; }
+  html.m #sheetX { display: block; position: fixed; inset: 0; z-index: 19; background: rgba(29,31,34,.25); opacity: 0; pointer-events: none; transition: opacity .22s; }
+  html.m #sheetX.open { opacity: 1; pointer-events: auto; }
+  /* thumb pad, bottom right */
+  html.m #pad { display: flex; position: fixed; right: calc(12px + var(--sr)); bottom: calc(12px + var(--sb)); gap: 10px; z-index: 10; align-items: flex-end; }
+  #pad button { width: 48px; height: 48px; border-radius: 14px; border: 0; background: rgba(255,255,255,.94); color: var(--ink); display: grid; place-items: center;
+                box-shadow: 0 2px 10px rgba(0,0,0,.14); padding: 0; }
+  #pad button svg { width: 22px; height: 22px; }
+  #pad button.big { width: 62px; height: 62px; border-radius: 18px; background: var(--red); color: #fff; }
+  #pad button.big svg { width: 26px; height: 26px; }
+  #pad button.on:not(.big) { background: var(--red); color: #fff; }
+  #pad button:active { transform: scale(.94); }
+  html.m #hint { display: block; position: fixed; left: calc(12px + var(--sl)); bottom: calc(18px + var(--sb)); background: rgba(255,255,255,.94); padding: 8px 14px;
+                 border-radius: 20px; font-size: 13px; color: #444; z-index: 9; transition: opacity .6s; pointer-events: none; white-space: nowrap; }
+  /* start screen: tap to go full screen and lock landscape */
+  html.m #start { display: flex; position: fixed; inset: 0; z-index: 40; background: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 20px; }
+  #start .word { font-size: 34px; font-weight: 800; letter-spacing: .06em; }
+  #start .word::after { content: ""; display: block; width: 90px; height: 4px; margin: 10px auto 0; background: var(--red); }
+  #start p { margin: 0; color: #666; font-size: 14px; max-width: 420px; }
+  #start .bar { width: 220px; height: 4px; background: #eee; overflow: hidden; border-radius: 2px; }
+  #start .bar i { display: block; height: 100%; width: 0; background: var(--red); transition: width .3s; }
+  #start button { font: 600 16px system-ui, sans-serif; padding: 14px 30px; border: 0; border-radius: 12px; background: var(--red); color: #fff; min-width: 220px; }
+  #start button:disabled { background: #ccc; }
+  #start small { color: #999; font-size: 12px; }
+  html.m.started #start { display: none; }
+  /* portrait: ask for landscape */
+  @media (orientation: portrait) {
+    html.m #rotate { display: flex; position: fixed; inset: 0; z-index: 50; background: #fff; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 24px; }
+  }
+  #rotate .phone { width: 54px; height: 92px; border: 4px solid var(--ink); border-radius: 12px; position: relative; animation: turn 2.4s ease-in-out infinite; }
+  #rotate .phone::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 14px; height: 3px; margin-left: -7px; background: var(--red); border-radius: 2px; }
+  #rotate b { font-size: 18px; }
+  #rotate p { margin: 0; color: #666; font-size: 14px; }
+  @keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+</style>
+</head>
+<body>
+<div id="bar">
+  <b>RHINO <span>ROOM</span></b>
+  <label>Stunt <select id="scenario"></select></label>
+  <label>Seed <input id="seed" type="number" value="1" min="1" inputmode="numeric"></label>
+  <label>Spidey skill <select id="skill"><option value="0.4">rookie</option><option value="0.75" selected>solid</option><option value="0.95">pro</option></select></label>
+  <button id="restart">Restart</button>
+  <button id="pause">Pause</button>
+  <button id="stepb">Step</button>
+  <label>Speed <select id="speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>2</option><option>4</option></select></label>
+  <button id="slowfx" class="on">Slow-mo beats</button>
+  <span class="sp"></span>
+  <button id="grid">4 fights at once</button>
+</div>
+<div id="sheetX"></div>
+<div id="help">Drag: turn camera &nbsp; Wheel: zoom &nbsp; Space: pause &nbsp; . : one frame &nbsp; G: 4-up &nbsp; R: restart. Same seed + stunt + skill replays the same fight (batch report seeds work here).</div>
+
+<div id="pad">
+  <button id="mFull" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button id="mMenu" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button id="mSlow" class="on" aria-label="Slow-mo beats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg></button>
+  <button id="mRestart" aria-label="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg></button>
+  <button id="mPause" class="big" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+</div>
+<div id="hint">Drag to orbit · pinch to zoom</div>
+
+<div id="start">
+  <div class="word">RHINO <span>ROOM</span></div>
+  <p>Fight choreography studio. Spider-Man against Rhino, replayed from the same rules the game uses.</p>
+  <div class="bar"><i id="load"></i></div>
+  <button id="go" disabled>Loading…</button>
+  <small id="ios"></small>
+</div>
+<div id="rotate"><div class="phone"></div><b>Turn your phone sideways</b><p>The room plays in landscape.</p></div>
+
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+<script type="module" src="./viewer.js"></script>
+<script type="module" src="./mobile.js"></script>
+</body>
+</html>

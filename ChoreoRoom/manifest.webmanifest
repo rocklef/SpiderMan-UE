@@ -1,0 +1,12 @@
+{
+  "name": "Rhino Room",
+  "short_name": "Rhino Room",
+  "description": "Fight choreography studio: Spider-Man against Rhino.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

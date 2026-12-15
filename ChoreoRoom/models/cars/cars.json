@@ -1,0 +1,110 @@
+[
+ {
+  "folder": "vehicle02_Car",
+  "van": false,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle03_Car",
+  "van": false,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle05_Car",
+  "van": false,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle06_Car",
+  "van": false,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle07_Car",
+  "van": false,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle12_Car",
+  "van": false,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle13_Car",
+  "van": false,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle01_Van",
+  "van": true,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ },
+ {
+  "folder": "vehicle09_Van",
+  "van": true,
+  "parts": {
+   "body": "body.glb",
+   "glass": "glass.glb",
+   "wFL": "wFL.glb",
+   "wFR": "wFR.glb",
+   "wRL": "wRL.glb",
+   "wRR": "wRR.glb"
+  }
+ }
+]

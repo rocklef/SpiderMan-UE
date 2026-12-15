@@ -327,6 +327,7 @@ void ACityLife::PlaceCar(FCar& C, const FVector& Around, bool bAnywhere)
 		const FVector Pos = LanePos(L, S);
 		const float DP = FVector::Dist2D(Pos, Pl);
 		if (FVector::Dist2D(Pos, Around) > CarRadius || DP > CarRadius * 1.5f) continue;
+		if (ThreatT > 0.f && FVector::Dist2D(Pos, ThreatP) < 1200.f) continue;   // no new cars into the fight
 		if (!bAnywhere && (DP < 2500.f || (DP < CarRadius * 1.15f && Seen(Pos, CarRadius * 1.5f)))) continue;
 		bool bFree = true;
 		for (const FCar& O : Cars) if (&O != &C && O.Model >= 0 && O.Conn < 0 && O.Lane == Li && FMath::Abs(O.S - S) < 1400.f) { bFree = false; break; }
@@ -403,7 +404,7 @@ void ACityLife::StepCars(float Dt)
 	// who is where: cars on each lane body / each turn connector, for the leader search
 	TMap<int64, TArray<int32>> Bucket;
 	auto Key = [](int32 Lane, int32 Conn) { return (int64)Lane * 64 + (Conn + 1); };
-	for (int32 i = 0; i < Cars.Num(); ++i) if (Cars[i].Model >= 0) Bucket.FindOrAdd(Key(Cars[i].Lane, Cars[i].Conn)).Add(i);
+	for (int32 i = 0; i < Cars.Num(); ++i) if (Cars[i].Model >= 0 && Cars[i].GoneT <= 0.f) Bucket.FindOrAdd(Key(Cars[i].Lane, Cars[i].Conn)).Add(i);
 	auto Nearest = [&](int32 Lane, int32 Conn, float Above, int32 Self, float& OutS, float& OutV, float& OutH) -> bool
 	{
 		const TArray<int32>* B = Bucket.Find(Key(Lane, Conn));
@@ -414,7 +415,7 @@ void ACityLife::StepCars(float Dt)
 	};
 	// who is inside each intersection right now (driving one of its turn connectors)
 	TMap<int32, TArray<int32>> InNode;
-	for (int32 i = 0; i < Cars.Num(); ++i) if (Cars[i].Model >= 0 && Cars[i].Conn >= 0) InNode.FindOrAdd(Lanes[Cars[i].Lane].Node).Add(i);
+	for (int32 i = 0; i < Cars.Num(); ++i) if (Cars[i].Model >= 0 && Cars[i].GoneT <= 0.f && Cars[i].Conn >= 0) InNode.FindOrAdd(Lanes[Cars[i].Lane].Node).Add(i);
 	auto Conflicts = [&](int32 LaneA, TCHAR TurnA, int32 j)
 	{   // crossing directions always conflict; opposite directions conflict when one of them turns across (left / U)
 		const FCar& B = Cars[j];
@@ -434,6 +435,17 @@ void ACityLife::StepCars(float Dt)
 	{
 		FCar& C = Cars[i];
 		if (C.Model < 0) continue;
+		if (C.GoneT > 0.f)
+		{   // taken by the boss fight: off the road until it can come back somewhere out of sight
+			C.GoneT -= Dt;
+			if (C.GoneT > 0.f || CarBudget <= 0) { C.GoneT = FMath::Max(C.GoneT, 0.01f); continue; }
+			--CarBudget;
+			const FVector Was = C.Pos;
+			C.Pos = FVector(1e9f);
+			PlaceCar(C, CarCentre, false);
+			if (C.Pos.X >= 1e8f) { C.Pos = Was; C.GoneT = 1.f; continue; }
+			C.GoneT = 0.f;
+		}
 		{   // fell behind: re-place it ahead (far off, or out of sight)
 			const float DP = FVector::Dist2D(C.Pos, Player);
 			if ((DP > CarRadius * 1.5f || (DP > CarRadius * 1.15f && !Seen(C.Pos, CarRadius * 1.5f))) && CarBudget-- > 0) { PlaceCar(C, CarCentre, false); continue; }
@@ -497,6 +509,14 @@ void ACityLife::StepCars(float Dt)
 				const float A2 = R2.X * Fwd.X + R2.Y * Fwd.Y, S2 = FMath::Abs(R2.X * Fwd.Y - R2.Y * Fwd.X);
 				if (A2 > 0.f && A2 < 2500.f && S2 < 220.f && A2 - H - 150.f < Gap) { Gap = A2 - H - 150.f; VL = 0.f; }
 			}
+		}
+		if (ThreatT > 0.f)
+		{   // Rhino on the street: cars inside the danger zone stop dead, cars driving toward it stop short of it
+			const FVector2D Fw(FMath::Cos(FMath::DegreesToRadians(C.Yaw)), FMath::Sin(FMath::DegreesToRadians(C.Yaw)));
+			const FVector Rt = ThreatP - C.Pos;
+			const float Dt2 = FVector::Dist2D(C.Pos, ThreatP), Toward = Rt.X * Fw.X + Rt.Y * Fw.Y;
+			if (Dt2 < ThreatR) { Gap = 0.f; VL = 0.f; }
+			else if (Dt2 < ThreatR + 1500.f && Toward > 0.f && Dt2 - ThreatR < Gap) { Gap = FMath::Max(Dt2 - ThreatR, 0.f); VL = 0.f; }
 		}
 		// IDM
 		const float SStar = S0 + C.V * THead + C.V * (C.V - VL) / (2.f * FMath::Sqrt(AMax * BComf));
@@ -851,14 +871,24 @@ void ACityLife::StepPeds(float Dt)
 		// He's a hero: people near him (on the street, or as he swings past low overhead) stop, turn to him and wave,
 		// cheer or clap. The closest react first, about one in five just keeps walking, and each fan carries on after a
 		// few seconds (then won't react again for a while, so the street doesn't freeze around him).
+		if (ThreatT > 0.f && !P.bCross && P.FleeT <= 0.f && FVector::Dist2D(Pos, ThreatP) < ThreatR)
+		{   // danger: stop cheering and run, away from it round the block
+			P.CheerT = 0.f; P.ReactIn = 0.f; P.Cooldown = 15.f; P.bIdle = false;
+			float Yd;
+			const FVector Ahead = LoopPos(L, P.U + 150.f * P.Dir, P.Lat, Yd);
+			if (FVector::DistSquared2D(Ahead, ThreatP) < FVector::DistSquared2D(Pos, ThreatP)) P.Dir = -P.Dir;
+			P.FleeT = FMath::FRandRange(4.f, 7.f);
+			SetGait(P, true);
+		}
+		if (P.FleeT > 0.f && (P.FleeT -= Dt) <= 0.f) { if (P.BaseSpeed <= 0.f) P.BaseSpeed = 130.f; SetGait(P, false); }
 		const float Above = Player.Z - Pos.Z;
 		P.Cooldown -= Dt;
-		if (!P.bCross && P.CheerT <= 0.f && P.ReactIn <= 0.f && P.Cooldown <= 0.f && DP < FanR && Above > -300.f && Above < 1500.f)
+		if (!P.bCross && P.FleeT <= 0.f && P.CheerT <= 0.f && P.ReactIn <= 0.f && P.Cooldown <= 0.f && DP < FanR && Above > -300.f && Above < 1500.f)
 		{
 			if (FMath::FRand() < 0.8f) P.ReactIn = FMath::Max(0.05f, DP / 2500.f + FMath::FRandRange(0.1f, 0.6f));
 			else P.Cooldown = 8.f;
 		}
-		if (P.ReactIn > 0.f && (P.ReactIn -= Dt) <= 0.f && !P.bCross && DP < FanR * 1.3f)
+		if (P.ReactIn > 0.f && (P.ReactIn -= Dt) <= 0.f && P.FleeT <= 0.f && !P.bCross && DP < FanR * 1.3f)
 		{
 			const float R = FMath::FRand();
 			const int32 K = R < 0.4f ? 0 : R < 0.6f ? 1 : R < 0.8f ? 2 : 3;   // wave, cheer, cheer, clap
@@ -932,6 +962,7 @@ void ACityLife::Tick(float DeltaTime)
 	Time += Dt;
 	RefreshCandidates();
 	PedBudget = 12; CarBudget = 25;
+	ThreatT -= Dt;
 	StepCars(Dt);
 	StepPeds(Dt);
 	LogT += Dt;
@@ -963,4 +994,100 @@ void ACityLife::Tick(float DeltaTime)
 		UE_LOG(LogTemp, Display, TEXT("SB_LIFE t=%.0f cars=%d moving=%d overlaps=%d meanV=%.1f m/s (within 100 m: %d) peds=%d (within 60 m: %d, cheering %d)"),
 			Time, Cars.Num(), Moving, Overlaps, Cars.Num() ? VSum / Cars.Num() / 100.f : 0.f, NearCars, Peds.Num(), NearPeds, Cheering);
 	}
+}
+
+// ------------------------------------------------------------------ the boss fight
+float ACityLife::RoadDist(const FVector& P) const
+{
+	const FVector2D Q(P.X, P.Y);
+	float Best = 1e9f;
+	for (const FLane& L : Lanes)
+	{
+		const float S = FMath::Clamp(FVector2D::DotProduct(Q - L.A, L.D), 0.f, L.Len);
+		Best = FMath::Min(Best, FVector2D::Distance(L.A + L.D * S, Q));
+	}
+	return Best;
+}
+
+bool ACityLife::RoadAhead(const FVector& Near, const FVector& Dir, float Ahead, FVector& Out) const
+{
+	const FVector2D Q(Near.X, Near.Y), W = FVector2D(Dir.X, Dir.Y).GetSafeNormal();
+	int32 BestI = -1; float BestC = 1e9f, BestS = 0.f;
+	for (int32 i = 0; i < Lanes.Num(); ++i)
+	{
+		const FLane& L = Lanes[i];
+		if (L.Len < 400.f) continue;
+		const float S = FMath::Clamp(FVector2D::DotProduct(Q - L.A, L.D), 0.f, L.Len);
+		// the lane under him, preferring one that runs the way he wants to go and has road left in front
+		const float C = FVector2D::Distance(L.A + L.D * S, Q) + (FVector2D::DotProduct(L.D, W) < 0.2f ? 1500.f : 0.f) + (L.Len - S < 300.f ? 800.f : 0.f);
+		if (C < BestC) { BestC = C; BestI = i; BestS = S; }
+	}
+	if (BestI < 0 || BestC > 4000.f) return false;
+	const FLane& L = Lanes[BestI];
+	Out = LanePos(L, FMath::Min(BestS + Ahead, L.Len));
+	return true;
+}
+
+bool ACityLife::NearestCar(const FVector& Near, float MaxD, FVector& Out) const
+{
+	float BestD = MaxD; bool bAny = false;
+	for (const FCar& C : Cars)
+	{
+		if (C.Model < 0 || C.GoneT > 0.f || FMath::Abs(C.Pos.Z - Near.Z) > 600.f) continue;
+		const float D = FVector::Dist2D(C.Pos, Near) + (ModelType[C.Model] < 0 ? 400.f : 0.f);
+		if (D < BestD) { BestD = D; Out = C.Pos; bAny = true; }
+	}
+	return bAny;
+}
+
+bool ACityLife::GrabCar(const FVector& Near, float MaxD, FGrabbedCar& Out)
+{
+	int32 Best = -1; float BestD = MaxD;
+	for (int32 i = 0; i < Cars.Num(); ++i)
+	{
+		const FCar& C = Cars[i];
+		if (C.Model < 0 || C.GoneT > 0.f || FMath::Abs(C.Pos.Z - Near.Z) > 600.f) continue;
+		const float D = FVector::Dist2D(C.Pos, Near) + (ModelType[C.Model] < 0 ? 400.f : 0.f);   // City Sample cars first
+		if (D < BestD) { BestD = D; Best = i; }
+	}
+	if (Best < 0) return false;
+	FCar& C = Cars[Best];
+	Out.T = FTransform(FRotator(0.f, C.Yaw, 0.f), C.Pos + FVector(0, 0, ModelLift[C.Model]));
+	Out.Meshes.Reset(); Out.Mats.Reset();
+	const FTransform Hidden(FQuat::Identity, C.Pos - FVector(0, 0, 20000.f), FVector(0.001f));
+	auto Take = [&](UInstancedStaticMeshComponent* Ism, int32 Idx)
+	{   // its parts are all modelled in car space: one transform carries them (wheels at rest)
+		if (!Ism || Idx < 0 || !Ism->GetStaticMesh()) return;
+		Out.Meshes.Add(Ism->GetStaticMesh());
+		TArray<UMaterialInterface*> M;
+		for (int32 s = 0; s < Ism->GetNumMaterials(); ++s) M.Add(Ism->GetMaterial(s));
+		Out.Mats.Add(M);
+		Ism->UpdateInstanceTransform(Idx, Hidden, true, true, true);
+	};
+	Take(Models[C.Model], C.Inst);
+	if (ModelType[C.Model] >= 0)
+	{
+		const FVehType& Ty = Types[ModelType[C.Model]];
+		for (UInstancedStaticMeshComponent* P : Ty.Rigid) Take(P, C.PartInst);
+		for (UInstancedStaticMeshComponent* Wh : Ty.Wheel) Take(Wh, C.PartInst);
+	}
+	C.GoneT = 10.f; C.V = 0.f; C.bTeleport = true;
+	return true;
+}
+
+bool ACityLife::StreetPoint(const FVector& Near, float MinD, float MaxD, bool bBig, FVector& OutPos, FVector& OutDir) const
+{
+	TArray<int32> Cand;
+	for (int32 i = 0; i < Lanes.Num(); ++i)
+	{
+		const FLane& L = Lanes[i];
+		if (L.Len < 2500.f || (bBig && !L.bBig)) continue;
+		const float D = FVector::Dist2D(LanePos(L, L.Len * 0.5f), Near);
+		if (D >= MinD && D <= MaxD) Cand.Add(i);
+	}
+	if (!Cand.Num()) return bBig ? StreetPoint(Near, MinD, MaxD, false, OutPos, OutDir) : false;
+	const FLane& L = Lanes[Cand[FMath::RandRange(0, Cand.Num() - 1)]];
+	OutPos = LanePos(L, L.Len * 0.5f);
+	OutDir = FVector(L.D, 0.f).GetSafeNormal();
+	return true;
 }

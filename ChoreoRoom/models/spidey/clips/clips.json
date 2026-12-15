@@ -1,0 +1,1192 @@
+[
+{
+"key": "AirTime__AirPose_High",
+"path": "AirTime/AirPose_High",
+"len": 0.033
+},
+{
+"key": "AirTime__AirPose_Low",
+"path": "AirTime/AirPose_Low",
+"len": 0.033
+},
+{
+"key": "AirTime__AirPose_Low_F",
+"path": "AirTime/AirPose_Low_F",
+"len": 0.033
+},
+{
+"key": "AirTime__AirPose_Low_F2",
+"path": "AirTime/AirPose_Low_F2",
+"len": 0.033
+},
+{
+"key": "AirTime__Apex_F",
+"path": "AirTime/Apex_F",
+"len": 0.033
+},
+{
+"key": "AirTime__Apex_F2",
+"path": "AirTime/Apex_F2",
+"len": 0.033
+},
+{
+"key": "AirTime__Apex_M",
+"path": "AirTime/Apex_M",
+"len": 0.033
+},
+{
+"key": "AirTime__For_Thumb",
+"path": "AirTime/For_Thumb",
+"len": 0.033
+},
+{
+"key": "AirTime__ShallowDive",
+"path": "AirTime/ShallowDive",
+"len": 0.022
+},
+{
+"key": "AirTime__SkyDivePose",
+"path": "AirTime/SkyDivePose",
+"len": 0.022
+},
+{
+"key": "AirTime__SkyDivePose_F",
+"path": "AirTime/SkyDivePose_F",
+"len": 0.022
+},
+{
+"key": "AirTime__SkyDivePose_F1",
+"path": "AirTime/SkyDivePose_F1",
+"len": 0.022
+},
+{
+"key": "AirTime__StraightDive",
+"path": "AirTime/StraightDive",
+"len": 0.022
+},
+{
+"key": "AirTime__StraightDive1",
+"path": "AirTime/StraightDive1",
+"len": 0.022
+},
+{
+"key": "Land__Falling_To_Landing1",
+"path": "Land/Falling_To_Landing1",
+"len": 1.067
+},
+{
+"key": "Land__Jumping__4_",
+"path": "Land/Jumping__4_",
+"len": 3.217
+},
+{
+"key": "Land__Land",
+"path": "Land/Land",
+"len": 0.903
+},
+{
+"key": "Land__LAnd_F1",
+"path": "Land/LAnd_F1",
+"len": 3.217
+},
+{
+"key": "Land__LAnd_F2",
+"path": "Land/LAnd_F2",
+"len": 1.244
+},
+{
+"key": "Land__New_land",
+"path": "Land/New_land",
+"len": 3.217
+},
+{
+"key": "Locomotion__GroundPose_Static",
+"path": "Locomotion/GroundPose_Static",
+"len": 0.033
+},
+{
+"key": "Locomotion__Jog_Forward1",
+"path": "Locomotion/Jog_Forward1",
+"len": 0.817
+},
+{
+"key": "Locomotion__Running",
+"path": "Locomotion/Running",
+"len": 0.633
+},
+{
+"key": "Locomotion__Idle__Ground_Idle",
+"path": "Locomotion/Idle/Ground_Idle",
+"len": 1.95
+},
+{
+"key": "Locomotion__Idle__Perch_F",
+"path": "Locomotion/Idle/Perch_F",
+"len": 2.5
+},
+{
+"key": "Locomotion__Idle__WallRunStandingIdle",
+"path": "Locomotion/Idle/WallRunStandingIdle",
+"len": 1.95
+},
+{
+"key": "Locomotion__Idle__Old__Idle",
+"path": "Locomotion/Idle/Old/Idle",
+"len": 1.95
+},
+{
+"key": "Locomotion__Idle__Old__Idle1",
+"path": "Locomotion/Idle/Old/Idle1",
+"len": 1.95
+},
+{
+"key": "Locomotion__Idle__Old__Idle12",
+"path": "Locomotion/Idle/Old/Idle12",
+"len": 12.0
+},
+{
+"key": "Locomotion__Idle__Old__Idle2",
+"path": "Locomotion/Idle/Old/Idle2",
+"len": 1.95
+},
+{
+"key": "Locomotion__Idle__Old__Idle3",
+"path": "Locomotion/Idle/Old/Idle3",
+"len": 1.95
+},
+{
+"key": "Locomotion__Idle__Old__Idle4",
+"path": "Locomotion/Idle/Old/Idle4",
+"len": 1.95
+},
+{
+"key": "Locomotion__Idle__Old__Idle5",
+"path": "Locomotion/Idle/Old/Idle5",
+"len": 1.95
+},
+{
+"key": "Unsorted__Crouched_To_Sprinting",
+"path": "Unsorted/Crouched_To_Sprinting",
+"len": 0.5
+},
+{
+"key": "Unsorted__Crouched_To_Standing",
+"path": "Unsorted/Crouched_To_Standing",
+"len": 0.633
+},
+{
+"key": "Unsorted__Crouching",
+"path": "Unsorted/Crouching",
+"len": 4.067
+},
+{
+"key": "Unsorted__Crouching_Idle",
+"path": "Unsorted/Crouching_Idle",
+"len": 2.5
+},
+{
+"key": "Unsorted__Crouching_Idle1",
+"path": "Unsorted/Crouching_Idle1",
+"len": 2.5
+},
+{
+"key": "Unsorted__Crouch_Turn_To_Stand",
+"path": "Unsorted/Crouch_Turn_To_Stand",
+"len": 0.833
+},
+{
+"key": "Unsorted__DynamicJumpPose",
+"path": "Unsorted/DynamicJumpPose",
+"len": 0.033
+},
+{
+"key": "Unsorted__Falling_Idle",
+"path": "Unsorted/Falling_Idle",
+"len": 0.683
+},
+{
+"key": "Unsorted__Female_Action_Pose",
+"path": "Unsorted/Female_Action_Pose",
+"len": 0.033
+},
+{
+"key": "Unsorted__Flair",
+"path": "Unsorted/Flair",
+"len": 2.45
+},
+{
+"key": "Unsorted__Floating",
+"path": "Unsorted/Floating",
+"len": 1.85
+},
+{
+"key": "Unsorted__FlyPoseTwirl",
+"path": "Unsorted/FlyPoseTwirl",
+"len": 0.957
+},
+{
+"key": "Unsorted__FrontRollFlip1",
+"path": "Unsorted/FrontRollFlip1",
+"len": 2.351
+},
+{
+"key": "Unsorted__HighJumpPose",
+"path": "Unsorted/HighJumpPose",
+"len": 0.033
+},
+{
+"key": "Unsorted__HighJumpPose1",
+"path": "Unsorted/HighJumpPose1",
+"len": 0.033
+},
+{
+"key": "Unsorted__Jog_Forward2",
+"path": "Unsorted/Jog_Forward2",
+"len": 0.817
+},
+{
+"key": "Unsorted__Jumping__5_1",
+"path": "Unsorted/Jumping__5_1",
+"len": 1.094
+},
+{
+"key": "Unsorted__Jumping__5_2",
+"path": "Unsorted/Jumping__5_2",
+"len": 1.094
+},
+{
+"key": "Unsorted__Jumping__5_3",
+"path": "Unsorted/Jumping__5_3",
+"len": 1.094
+},
+{
+"key": "Unsorted__Jump__3_",
+"path": "Unsorted/Jump__3_",
+"len": 0.219
+},
+{
+"key": "Unsorted__LandingInPerch",
+"path": "Unsorted/LandingInPerch",
+"len": 0.331
+},
+{
+"key": "Unsorted__LandingThing",
+"path": "Unsorted/LandingThing",
+"len": 1.094
+},
+{
+"key": "Unsorted__LandInperch",
+"path": "Unsorted/LandInperch",
+"len": 7.9
+},
+{
+"key": "Unsorted__LandRecording",
+"path": "Unsorted/LandRecording",
+"len": 1.093
+},
+{
+"key": "Unsorted__LandRecording1",
+"path": "Unsorted/LandRecording1",
+"len": 1.093
+},
+{
+"key": "Unsorted__Male_Dynamic_Pose",
+"path": "Unsorted/Male_Dynamic_Pose",
+"len": 0.033
+},
+{
+"key": "Unsorted__Male_Dynamic_Pose__1_",
+"path": "Unsorted/Male_Dynamic_Pose__1_",
+"len": 0.033
+},
+{
+"key": "Unsorted__MyFlail1",
+"path": "Unsorted/MyFlail1",
+"len": 1.0
+},
+{
+"key": "Unsorted__NewCrazyFlip",
+"path": "Unsorted/NewCrazyFlip",
+"len": 1.888
+},
+{
+"key": "Unsorted__NewCrazyFlip1",
+"path": "Unsorted/NewCrazyFlip1",
+"len": 2.153
+},
+{
+"key": "Unsorted__PerchZipBegin",
+"path": "Unsorted/PerchZipBegin",
+"len": 2.158
+},
+{
+"key": "Unsorted__PerchZipBegin_F",
+"path": "Unsorted/PerchZipBegin_F",
+"len": 1.79
+},
+{
+"key": "Unsorted__RealLandInPerch",
+"path": "Unsorted/RealLandInPerch",
+"len": 0.958
+},
+{
+"key": "Unsorted__RollForward1",
+"path": "Unsorted/RollForward1",
+"len": 0.933
+},
+{
+"key": "Unsorted__RollForward2",
+"path": "Unsorted/RollForward2",
+"len": 0.933
+},
+{
+"key": "Unsorted__Running1",
+"path": "Unsorted/Running1",
+"len": 0.633
+},
+{
+"key": "Unsorted__Running_Forward_Flip__1_",
+"path": "Unsorted/Running_Forward_Flip__1_",
+"len": 1.1
+},
+{
+"key": "Unsorted__Running_Jump",
+"path": "Unsorted/Running_Jump",
+"len": 0.9
+},
+{
+"key": "Unsorted__R_Ability_Loop",
+"path": "Unsorted/R_Ability_Loop",
+"len": 2.467
+},
+{
+"key": "Unsorted__SmallRoll",
+"path": "Unsorted/SmallRoll",
+"len": 0.933
+},
+{
+"key": "Unsorted__Standing_To_Crouched",
+"path": "Unsorted/Standing_To_Crouched",
+"len": 0.633
+},
+{
+"key": "Unsorted__Standing_To_Crouched1",
+"path": "Unsorted/Standing_To_Crouched1",
+"len": 0.633
+},
+{
+"key": "Unsorted__Standing_To_Crouched2",
+"path": "Unsorted/Standing_To_Crouched2",
+"len": 0.633
+},
+{
+"key": "Unsorted__StartJump_F",
+"path": "Unsorted/StartJump_F",
+"len": 0.833
+},
+{
+"key": "Unsorted__StartJump_LowerArms",
+"path": "Unsorted/StartJump_LowerArms",
+"len": 0.833
+},
+{
+"key": "Unsorted__VerticalSwirl",
+"path": "Unsorted/VerticalSwirl",
+"len": 0.022
+},
+{
+"key": "Unsorted__VerticalSwirl1",
+"path": "Unsorted/VerticalSwirl1",
+"len": 2.286
+},
+{
+"key": "Unsorted__VerticalSwirl26",
+"path": "Unsorted/VerticalSwirl26",
+"len": 2.286
+},
+{
+"key": "WallRunning__LowCrawl_B",
+"path": "WallRunning/LowCrawl_B",
+"len": 1.167
+},
+{
+"key": "WallRunning__LowCrawl_BL",
+"path": "WallRunning/LowCrawl_BL",
+"len": 1.167
+},
+{
+"key": "WallRunning__LowCrawl_BR",
+"path": "WallRunning/LowCrawl_BR",
+"len": 1.167
+},
+{
+"key": "WallRunning__LowCrawl_F",
+"path": "WallRunning/LowCrawl_F",
+"len": 1.167
+},
+{
+"key": "WallRunning__LowCrawl_FL",
+"path": "WallRunning/LowCrawl_FL",
+"len": 1.167
+},
+{
+"key": "WallRunning__LowCrawl_FR",
+"path": "WallRunning/LowCrawl_FR",
+"len": 1.167
+},
+{
+"key": "WallRunning__LowCrawl_L",
+"path": "WallRunning/LowCrawl_L",
+"len": 1.167
+},
+{
+"key": "WallRunning__LowCrawl_R",
+"path": "WallRunning/LowCrawl_R",
+"len": 1.167
+},
+{
+"key": "WallRunning__RunningDownWall",
+"path": "WallRunning/RunningDownWall",
+"len": 0.633
+},
+{
+"key": "WallRunning__WallRun_Left",
+"path": "WallRunning/WallRun_Left",
+"len": 0.633
+},
+{
+"key": "WallRunning__WallRun_Right",
+"path": "WallRunning/WallRun_Right",
+"len": 0.633
+},
+{
+"key": "WallRunning__WR_USD_L",
+"path": "WallRunning/WR_USD_L",
+"len": 0.633
+},
+{
+"key": "WallRunning__WR_USD_R",
+"path": "WallRunning/WR_USD_R",
+"len": 0.633
+},
+{
+"key": "WallRunning__Idles__CrawlIdle_B",
+"path": "WallRunning/Idles/CrawlIdle_B",
+"len": 2.0
+},
+{
+"key": "WallRunning__Idles__CrawlIdle_L",
+"path": "WallRunning/Idles/CrawlIdle_L",
+"len": 2.0
+},
+{
+"key": "WallRunning__Idles__CrawlIdle_R",
+"path": "WallRunning/Idles/CrawlIdle_R",
+"len": 2.0
+},
+{
+"key": "WallRunning__Idles__LowCrawl_LF",
+"path": "WallRunning/Idles/LowCrawl_LF",
+"len": 2.0
+},
+{
+"key": "WallRunning__Idles__LowCrawl_RF",
+"path": "WallRunning/Idles/LowCrawl_RF",
+"len": 0.033
+},
+{
+"key": "WallRunning__Jumps__JumpFromCrawl",
+"path": "WallRunning/Jumps/JumpFromCrawl",
+"len": 12.674
+},
+{
+"key": "WallRunning__Jumps__JumpFromCrawl1",
+"path": "WallRunning/Jumps/JumpFromCrawl1",
+"len": 12.674
+},
+{
+"key": "WallRunning__Jumps__JumpFromRun1",
+"path": "WallRunning/Jumps/JumpFromRun1",
+"len": 1.591
+},
+{
+"key": "WallRunning__Jumps__JumpFromRun_L",
+"path": "WallRunning/Jumps/JumpFromRun_L",
+"len": 0.895
+},
+{
+"key": "WallRunning__Jumps__JumpFromRun_R",
+"path": "WallRunning/Jumps/JumpFromRun_R",
+"len": 0.895
+},
+{
+"key": "WebSwinging__ApexTwist_L",
+"path": "WebSwinging/ApexTwist_L",
+"len": 1.591
+},
+{
+"key": "WebSwinging__ApexTwist_R",
+"path": "WebSwinging/ApexTwist_R",
+"len": 1.591
+},
+{
+"key": "WebSwinging__WebShotSwing_R",
+"path": "WebSwinging/WebShotSwing_R",
+"len": 0.983
+},
+{
+"key": "WebSwinging__WebShotSwing_R1",
+"path": "WebSwinging/WebShotSwing_R1",
+"len": 0.983
+},
+{
+"key": "WebSwinging__WebSwingShot_VideoPose",
+"path": "WebSwinging/WebSwingShot_VideoPose",
+"len": 0.983
+},
+{
+"key": "WebSwinging__Swings__LeftFoot__3_2_L",
+"path": "WebSwinging/Swings/LeftFoot/3_2_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftFoot__4_3_L",
+"path": "WebSwinging/Swings/LeftFoot/4_3_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftFoot__5_2_L",
+"path": "WebSwinging/Swings/LeftFoot/5_2_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftHandSpin__3_1_L",
+"path": "WebSwinging/Swings/LeftHandSpin/3_1_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftHandSpin__3_2_L",
+"path": "WebSwinging/Swings/LeftHandSpin/3_2_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftHandSpin__3_3_L",
+"path": "WebSwinging/Swings/LeftHandSpin/3_3_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftHandSpin__3_4_L",
+"path": "WebSwinging/Swings/LeftHandSpin/3_4_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftHandSpin__3_5_L",
+"path": "WebSwinging/Swings/LeftHandSpin/3_5_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftHandSpin__3_6_L",
+"path": "WebSwinging/Swings/LeftHandSpin/3_6_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__LeftHandSpin__3_7_L",
+"path": "WebSwinging/Swings/LeftHandSpin/3_7_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__RightFoot__3_2_R",
+"path": "WebSwinging/Swings/RightFoot/3_2_R",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__RightFoot__4_3_R",
+"path": "WebSwinging/Swings/RightFoot/4_3_R",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__RightFoot__5_2_R",
+"path": "WebSwinging/Swings/RightFoot/5_2_R",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__RightHandSpin__3_1_R",
+"path": "WebSwinging/Swings/RightHandSpin/3_1_R",
+"len": 0.04
+},
+{
+"key": "WebSwinging__Swings__RightHandSpin__3_2_R",
+"path": "WebSwinging/Swings/RightHandSpin/3_2_R",
+"len": 0.04
+},
+{
+"key": "WebSwinging__Swings__RightHandSpin__3_3_R",
+"path": "WebSwinging/Swings/RightHandSpin/3_3_R",
+"len": 0.04
+},
+{
+"key": "WebSwinging__Swings__RightHandSpin__3_4_R",
+"path": "WebSwinging/Swings/RightHandSpin/3_4_R",
+"len": 0.04
+},
+{
+"key": "WebSwinging__Swings__RightHandSpin__3_5_R",
+"path": "WebSwinging/Swings/RightHandSpin/3_5_R",
+"len": 0.04
+},
+{
+"key": "WebSwinging__Swings__RightHandSpin__3_6_R",
+"path": "WebSwinging/Swings/RightHandSpin/3_6_R",
+"len": 0.04
+},
+{
+"key": "WebSwinging__Swings__RightHandSpin__3_7_R",
+"path": "WebSwinging/Swings/RightHandSpin/3_7_R",
+"len": 0.04
+},
+{
+"key": "WebSwinging__Swings__Straight__2_2",
+"path": "WebSwinging/Swings/Straight/2_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__Straight__3_2",
+"path": "WebSwinging/Swings/Straight/3_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__Straight__4_2",
+"path": "WebSwinging/Swings/Straight/4_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__Straight__4_3",
+"path": "WebSwinging/Swings/Straight/4_3",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__Straight__5_2",
+"path": "WebSwinging/Swings/Straight/5_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__Straight__6_2",
+"path": "WebSwinging/Swings/Straight/6_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__Straight__7_2",
+"path": "WebSwinging/Swings/Straight/7_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__Straight__EndSwing",
+"path": "WebSwinging/Swings/Straight/EndSwing",
+"len": 2.5
+},
+{
+"key": "WebSwinging__Swings__WebPullSwing__WebPullSwing_L_1",
+"path": "WebSwinging/Swings/WebPullSwing/WebPullSwing_L_1",
+"len": 0.983
+},
+{
+"key": "WebSwinging__Swings__WebPullSwing__WebPullSwing_L_2",
+"path": "WebSwinging/Swings/WebPullSwing/WebPullSwing_L_2",
+"len": 0.983
+},
+{
+"key": "WebSwinging__Swings__WebPullSwing__WebPullSwing_R",
+"path": "WebSwinging/Swings/WebPullSwing/WebPullSwing_R",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__WebPullSwing__WebShotSwing_L",
+"path": "WebSwinging/Swings/WebPullSwing/WebShotSwing_L",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Swings__WebPullSwing__WebShotSwing_R",
+"path": "WebSwinging/Swings/WebPullSwing/WebShotSwing_R",
+"len": 0.983
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_1",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_1",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_2",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_3",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_3",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_4",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_4",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_Full",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_Full",
+"len": 9.467
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_Full_3",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_Full_3",
+"len": 4.413
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_Full_F1",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_Full_F1",
+"len": 3.517
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_Full_LeftShoulder",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_Full_LeftShoulder",
+"len": 3.517
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__ApexTwist_Full_RightShoulder",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/ApexTwist_Full_RightShoulder",
+"len": 3.517
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Apex_F",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Apex_F",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__NewAnimation1",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/NewAnimation1",
+"len": 2.585
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Backup__ApexTwist_1",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Backup/ApexTwist_1",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Backup__ApexTwist_2",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Backup/ApexTwist_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Backup__ApexTwist_3",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Backup/ApexTwist_3",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Backup__ApexTwist_4",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Backup/ApexTwist_4",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Backup__Apex_F",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Backup/Apex_F",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Final__ApexTwist_L_F",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Final/ApexTwist_L_F",
+"len": 1.591
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ApexTwist__Final__ApexTwist_R_F",
+"path": "WebSwinging/Transition/FromSwing/ApexTwist/Final/ApexTwist_R_F",
+"len": 1.591
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__CER_01",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/CER_01",
+"len": 2.5
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__CER_02",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/CER_02",
+"len": 2.5
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__CER_03",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/CER_03",
+"len": 0.022
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__CER_04",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/CER_04",
+"len": 0.022
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__CristoElRedentor",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/CristoElRedentor",
+"len": 12.674
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__CristoElRedentor1",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/CristoElRedentor1",
+"len": 16.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__Perch_F",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/Perch_F",
+"len": 2.5
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__SkyDivePose_F",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/SkyDivePose_F",
+"len": 0.022
+},
+{
+"key": "WebSwinging__Transition__FromSwing__CristoElRedentor__StraightDive",
+"path": "WebSwinging/Transition/FromSwing/CristoElRedentor/StraightDive",
+"len": 0.022
+},
+{
+"key": "WebSwinging__Transition__FromSwing__Dynamic__DynamicLeap",
+"path": "WebSwinging/Transition/FromSwing/Dynamic/DynamicLeap",
+"len": 0.11
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Apex_F_HighArms",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Apex_F_HighArms",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Apex_F_HighArms2",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Apex_F_HighArms2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__BackflipToApex",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/BackflipToApex",
+"len": 4.046
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__FlipToApex_0",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/FlipToApex_0",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__FlipToApex_01",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/FlipToApex_01",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__FlipToApex_02",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/FlipToApex_02",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__FlipToApex_03",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/FlipToApex_03",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__FlipToApex_04",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/FlipToApex_04",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__FlipToApex_4",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/FlipToApex_4",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__NewAnimation",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/NewAnimation",
+"len": 6.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__NewAnimation2",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/NewAnimation2",
+"len": 9.233
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Backup__7_2",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Backup/7_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Backup__Apex_F_HighArms",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Backup/Apex_F_HighArms",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Backup__Apex_F_HighArms1",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Backup/Apex_F_HighArms1",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Backup__FlipToApex_0",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Backup/FlipToApex_0",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Backup__FlipToApex_1",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Backup/FlipToApex_1",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Backup__FlipToApex_2",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Backup/FlipToApex_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__FlipToApex__Backup__FlipToApex_3",
+"path": "WebSwinging/Transition/FromSwing/FlipToApex/Backup/FlipToApex_3",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_1",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_1",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_10",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_10",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_11",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_11",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_2",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_2",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_3",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_3",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_4",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_4",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_5",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_5",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_6",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_6",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_7",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_7",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_8",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_8",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ApexTwist_9",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ApexTwist_9",
+"len": 0.033
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__CrazyFlip_Left",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/CrazyFlip_Left",
+"len": 12.074
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__CrazyFlip_Right",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/CrazyFlip_Right",
+"len": 12.074
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__FirstCrazyFlipAttempt1",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/FirstCrazyFlipAttempt1",
+"len": 13.97
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__FirstCrazyFlipAttempt_OtherSide",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/FirstCrazyFlipAttempt_OtherSide",
+"len": 12.074
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__ShallowDive",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/ShallowDive",
+"len": 0.022
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__Final__CrazyFlip_F_L",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/Final/CrazyFlip_F_L",
+"len": 2.351
+},
+{
+"key": "WebSwinging__Transition__FromSwing__ForwardRollFlip__Final__CrazyFlip_F_R",
+"path": "WebSwinging/Transition/FromSwing/ForwardRollFlip/Final/CrazyFlip_F_R",
+"len": 2.351
+},
+{
+"key": "WebSwinging__Transition__ToSwing__LeftHand_Transition",
+"path": "WebSwinging/Transition/ToSwing/LeftHand_Transition",
+"len": 0.167
+},
+{
+"key": "WebSwinging__Transition__ToSwing__RightHand_Transition",
+"path": "WebSwinging/Transition/ToSwing/RightHand_Transition",
+"len": 0.41
+},
+{
+"key": "WebSwinging__Transition__ToSwing__RightHand_Transition_Static",
+"path": "WebSwinging/Transition/ToSwing/RightHand_Transition_Static",
+"len": 0.983
+},
+{
+"key": "Zip_To__Crouching_Idle1",
+"path": "Zip_To/Crouching_Idle1",
+"len": 2.5
+},
+{
+"key": "Zip_To__FlyPose_End",
+"path": "Zip_To/FlyPose_End",
+"len": 0.022
+},
+{
+"key": "Zip_To__FlyPose_Straight",
+"path": "Zip_To/FlyPose_Straight",
+"len": 0.022
+},
+{
+"key": "Zip_To__FlyPose_Straight1",
+"path": "Zip_To/FlyPose_Straight1",
+"len": 0.022
+},
+{
+"key": "Zip_To__FlyPose_Twirl",
+"path": "Zip_To/FlyPose_Twirl",
+"len": 0.022
+},
+{
+"key": "Zip_To__HorizontalSwirl",
+"path": "Zip_To/HorizontalSwirl",
+"len": 2.783
+},
+{
+"key": "Zip_To__HorizontalSwirl1",
+"path": "Zip_To/HorizontalSwirl1",
+"len": 2.618
+},
+{
+"key": "Zip_To__HorizontalSwirl2",
+"path": "Zip_To/HorizontalSwirl2",
+"len": 2.783
+},
+{
+"key": "Zip_To__LandInCrouch",
+"path": "Zip_To/LandInCrouch",
+"len": 3.493
+},
+{
+"key": "Zip_To__LandInPerch",
+"path": "Zip_To/LandInPerch",
+"len": 2.5
+},
+{
+"key": "Zip_To__NewCrouch_Idle",
+"path": "Zip_To/NewCrouch_Idle",
+"len": 2.5
+},
+{
+"key": "Zip_To__NewCrouch_Idle1",
+"path": "Zip_To/NewCrouch_Idle1",
+"len": 2.5
+},
+{
+"key": "Zip_To__Perch2",
+"path": "Zip_To/Perch2",
+"len": 2.5
+},
+{
+"key": "Zip_To__RolltoJumpExtension",
+"path": "Zip_To/RolltoJumpExtension",
+"len": 0.032
+},
+{
+"key": "Zip_To__RolltoZipJump",
+"path": "Zip_To/RolltoZipJump",
+"len": 0.29
+},
+{
+"key": "Zip_To__RolltoZipJump1",
+"path": "Zip_To/RolltoZipJump1",
+"len": 0.418
+},
+{
+"key": "Zip_To__StraightenUp",
+"path": "Zip_To/StraightenUp",
+"len": 0.033
+},
+{
+"key": "Zip_To__StraightenUp1",
+"path": "Zip_To/StraightenUp1",
+"len": 0.033
+},
+{
+"key": "Zip_To__ZipPull",
+"path": "Zip_To/ZipPull",
+"len": 0.407
+},
+{
+"key": "Zip_To__ZipPull2",
+"path": "Zip_To/ZipPull2",
+"len": 0.321
+},
+{
+"key": "Zip_To__ZipPull3",
+"path": "Zip_To/ZipPull3",
+"len": 0.407
+},
+{
+"key": "Zip_To__ZipPull4",
+"path": "Zip_To/ZipPull4",
+"len": 0.407
+},
+{
+"key": "Zip_To__ZipPull5",
+"path": "Zip_To/ZipPull5",
+"len": 0.407
+},
+{
+"key": "Zip_To__ZipPull6",
+"path": "Zip_To/ZipPull6",
+"len": 0.636
+},
+{
+"key": "Zip_To__ZipStart",
+"path": "Zip_To/ZipStart",
+"len": 2.155
+},
+{
+"key": "Zip_To__ZipStart1",
+"path": "Zip_To/ZipStart1",
+"len": 2.155
+},
+{
+"key": "Zip_To__ZipStartFromPerch_F",
+"path": "Zip_To/ZipStartFromPerch_F",
+"len": 4.212
+},
+{
+"key": "Zip_To__ZipStartFromPerch_F2",
+"path": "Zip_To/ZipStartFromPerch_F2",
+"len": 4.212
+},
+{
+"key": "Zip_To__Zip_Edit",
+"path": "Zip_To/Zip_Edit",
+"len": 0.432
+}
+]

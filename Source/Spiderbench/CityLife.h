@@ -13,6 +13,8 @@ class UInstancedStaticMeshComponent;
 class USkeletalMeshComponent;
 class USkeletalMesh;
 class UAnimSequence;
+class UStaticMesh;
+class UMaterialInterface;
 
 UCLASS()
 class SPIDERBENCH_API ACityLife : public AActor
@@ -27,6 +29,15 @@ public:
 	bool SampleShopfront(int32 I, float F, float Lat, FVector& OutPos, FVector& OutToShop) const;
 	// a moving car to look at (I mod cars, City Sample cars first): position and heading (inspection camera)
 	bool CarPose(int32 I, FVector& OutPos, float& OutYaw) const;
+	// the boss fight (BruteFight.h): take a car off the road (its meshes, materials and transform; it comes back later out
+	// of sight), find one, find a street spot, and make people near a danger run
+	struct FGrabbedCar { TArray<UStaticMesh*> Meshes; TArray<TArray<UMaterialInterface*>> Mats; FTransform T; };
+	bool GrabCar(const FVector& Near, float MaxD, FGrabbedCar& Out);
+	bool NearestCar(const FVector& Near, float MaxD, FVector& Out) const;
+	bool StreetPoint(const FVector& Near, float MinD, float MaxD, bool bBig, FVector& OutPos, FVector& OutDir) const;
+	bool RoadAhead(const FVector& Near, const FVector& Dir, float Ahead, FVector& Out) const;   // a point further down the nearest lane heading along Dir
+	float RoadDist(const FVector& P) const;   // 2D distance to the nearest lane centre line
+	void SetThreat(const FVector& P, float R, float Seconds) { ThreatP = P; ThreatR = R; ThreatT = Seconds; }
 
 	UPROPERTY(EditAnywhere, Category = "Life") int32 NumCars = 360;
 	UPROPERTY(EditAnywhere, Category = "Life") float CarRadius = 22000.f;   // cm around the player
@@ -54,6 +65,7 @@ private:
 		int32 Model = 0, Inst = 0, PartInst = -1;   // PartInst: this car's slot in its type's glass / brake / wheel meshes
 		FVector Pos = FVector::ZeroVector; float Yaw = 0.f;
 		bool bTeleport = true;   // just placed: no previous transform (no motion vector) on its next update
+		float GoneT = 0.f;       // > 0: taken by the boss fight, off the road
 	};
 	struct FLoop { FVector2D Min, Max; float Y = 0.f; };
 	struct FPed
@@ -67,6 +79,7 @@ private:
 		float ReactIn = 0.f;   // > 0: has seen him, starts cheering when this runs out (ripples outward from him)
 		float Cooldown = 0.f;   // > 0: cheered recently, carries on walking
 		float CheerYaw = 0.f;   // facing while cheering (turns toward him)
+		float FleeT = 0.f;      // > 0: running from the danger
 	};
 	float CornerU(const FLoop& L, int32 K) const;
 	bool InView(const FVector& P, float MaxDist) const;
@@ -127,4 +140,5 @@ private:
 	float Time = 0.f, LogT = 0.f;
 	float PedYaw = -90.f;          // mesh forward -> actor +X
 	bool bReady = false;
+	FVector ThreatP = FVector::ZeroVector; float ThreatR = 0.f, ThreatT = 0.f;
 };

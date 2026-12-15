@@ -174,7 +174,7 @@ UHierarchicalInstancedStaticMeshComponent* AStreetProps::Comp(const FString& Mes
 	if (!SM) { UE_LOG(LogTemp, Warning, TEXT("SB_PROPS missing mesh %s"), *MeshPath); Comps.Add(MeshPath, nullptr); return nullptr; }
 	UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 	C->SetStaticMesh(SM);
-	C->SetMobility(EComponentMobility::Static);
+	C->SetMobility(EComponentMobility::Movable);   // the boss fight smashes props off the street
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCullDistances(CullM * 80.f, CullM * 100.f);
 	C->SetupAttachment(Root);
@@ -243,6 +243,7 @@ void AStreetProps::BeginPlay()
 			{   // blocks the player (its box), but webs and the camera pass: no web anchors on a mailbox, no camera pops
 				C->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
 				C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+				C->SetCollisionObjectType(ECC_WorldDynamic);   // Rhino's capsule ignores WorldDynamic: he ploughs through street furniture, never snags or stands on it
 				C->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 				C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 				++Coll;
@@ -253,4 +254,28 @@ void AStreetProps::BeginPlay()
 	}
 	Pending.Empty();
 	UE_LOG(LogTemp, Warning, TEXT("SB_PROPS placed %d props as %d instances in %d meshes (%d colliding) in %.1fs"), Placed, Inst, Comps.Num(), Coll, FPlatformTime::Seconds() - T0);
+}
+
+int32 AStreetProps::SmashAround(const FVector& P, float R, int32 Max, TArray<FSmashed>& Out)
+{
+	int32 N = 0;
+	for (TPair<FString, TObjectPtr<UHierarchicalInstancedStaticMeshComponent>>& E : Comps)
+	{
+		UHierarchicalInstancedStaticMeshComponent* C = E.Value;
+		if (!C || N >= Max) continue;
+		TArray<int32> Hit = C->GetInstancesOverlappingSphere(P, R, true);
+		Hit.Sort([](int32 A, int32 B) { return A > B; });   // highest first: removals never shift one still to come
+		for (int32 I : Hit)
+		{
+			if (N >= Max) break;
+			FSmashed S;
+			S.Mesh = C->GetStaticMesh();
+			for (int32 s = 0; s < C->GetNumMaterials(); ++s) S.Mats.Add(C->GetMaterial(s));
+			if (!C->GetInstanceTransform(I, S.T, true)) continue;
+			C->RemoveInstance(I);
+			Out.Add(S);
+			++N;
+		}
+	}
+	return N;
 }

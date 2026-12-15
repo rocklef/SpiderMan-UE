@@ -11,6 +11,8 @@
 #include "StreetProps.generated.h"
 
 class UHierarchicalInstancedStaticMeshComponent;
+class UStaticMesh;
+class UMaterialInterface;
 
 UCLASS()
 class SPIDERBENCH_API AStreetProps : public AActor
@@ -19,6 +21,9 @@ class SPIDERBENCH_API AStreetProps : public AActor
 
 public:
 	AStreetProps();
+	// the boss fight (BruteFight.h): props within R of P come off the street, handed back to be thrown about
+	struct FSmashed { UStaticMesh* Mesh = nullptr; TArray<UMaterialInterface*> Mats; FTransform T; };
+	int32 SmashAround(const FVector& P, float R, int32 Max, TArray<FSmashed>& Out);
 
 protected:
 	virtual void BeginPlay() override;
